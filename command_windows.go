@@ -1,18 +1,12 @@
 package sysproxy
 
 import (
-	"fmt"
 	"os/exec"
-	"strings"
 	"syscall"
 )
 
-func command(name string, arg ...string) (string, error) {
-	c := exec.Command(name, arg...)
+// hideWindow keeps a console window from flashing up when a program without
+// a console of its own runs the command.
+func hideWindow(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	out, err := c.CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("%q: %w: %q", strings.Join(append([]string{name}, arg...), " "), err, out)
-	}
-	return strings.TrimSpace(string(out)), nil
 }
