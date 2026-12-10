@@ -114,12 +114,23 @@ the system:
 ## Tests
 
 `go test ./...` runs every backend against a stand-in for its tool, on any
-system. The tests that change the real settings of the machine, and put them
-back afterwards, run only when asked to:
+system, and changes nothing on the machine.
+
+The end-to-end tests in [`e2e`](e2e) change the real proxy settings of the
+machine, and put them back afterwards. They are a module of their own, so
+`go test ./...` at the top never reaches them:
 
 ```bash
-SYSPROXY_TEST_SYSTEM=1 go test ./...
+cd e2e && go test ./...
 ```
+
+On Linux, outside a desktop session, give `gsettings` a session bus:
+
+```bash
+cd e2e && dbus-run-session -- go test ./...
+```
+
+GitHub Actions runs both on Linux, macOS and Windows.
 
 ## License
 
