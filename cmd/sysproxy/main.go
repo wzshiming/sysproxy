@@ -1,9 +1,9 @@
+// Command sysproxy reads and changes the proxy settings of the system.
 package main
 
 import (
-	"flag"
 	"fmt"
-	"log"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,204 +11,111 @@ import (
 	"github.com/wzshiming/sysproxy"
 )
 
-var name = filepath.Base(os.Args[0])
-
-func init() {
-	if len(os.Args) < 2 {
-		printDefaults()
-	}
+// setting is one thing the command turns on, turns off and prints.
+type setting struct {
+	name string
+	// example is the value the usage text turns it on with.
+	example string
+	on      func(value string) error
+	off     func() error
+	get     func() (string, error)
 }
 
-func printDefaults() {
-	os.Stderr.WriteString(fmt.Sprintf(`System proxy settings.
-Usage: 
-	%s <scheme> <option> <proxy address>
-	%s http on 127.0.0.1:8080
-	%s http off
-	%s http get
-	%s https on 127.0.0.1:8080
-	%s https off
-	%s https get
-	%s no_proxy on 127.0.0.1,[::]
-	%s no_proxy off
-	%s no_proxy get
-	%s pac on http://127.0.0.1:8080
-	%s pac off
-	%s pac get
-`, name, name, name, name, name, name, name, name, name, name, name, name, name))
-	flag.PrintDefaults()
-	os.Exit(1)
+var settings = []setting{
+	{"http", "127.0.0.1:8080", sysproxy.OnHTTP, sysproxy.OffHTTP, sysproxy.GetHTTP},
+	{"https", "127.0.0.1:8080", sysproxy.OnHTTPS, sysproxy.OffHTTPS, sysproxy.GetHTTPS},
+	{"no_proxy", "127.0.0.1,[::]", onNoProxy, sysproxy.OffNoProxy, getNoProxy},
+	{"pac", "http://127.0.0.1:8080", sysproxy.OnPAC, sysproxy.OffPAC, sysproxy.GetPAC},
 }
+
+func onNoProxy(value string) error {
+	return sysproxy.OnNoProxy(strings.Split(value, ","))
+}
+
+func getNoProxy() (string, error) {
+	list, err := sysproxy.GetNoProxy()
+	return strings.Join(list, ","), err
+}
+
+// Exit statuses.
+const (
+	exitOK     = 0
+	exitFailed = 1
+	exitUsage  = 2
+)
 
 func main() {
-	args := os.Args[1:]
-	switch args[0] {
+	os.Exit(run(filepath.Base(os.Args[0]), os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(name string, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 {
+		switch args[0] {
+		case "-h", "-help", "--help", "help":
+			usage(stdout, name)
+			return exitOK
+		}
+	}
+
+	misuse := func(format string, arg ...interface{}) int {
+		say(stderr, "%s: "+format, append([]interface{}{name}, arg...)...)
+		usage(stderr, name)
+		return exitUsage
+	}
+	if len(args) == 0 {
+		usage(stderr, name)
+		return exitUsage
+	}
+
+	var s *setting
+	for i := range settings {
+		if settings[i].name == args[0] {
+			s = &settings[i]
+		}
+	}
+	if s == nil {
+		return misuse("unsupported setting %q", args[0])
+	}
+	if len(args) == 1 {
+		return misuse("%s needs one of on, off and get", s.name)
+	}
+
+	var err error
+	switch option := args[1]; {
+	case option == "on" && len(args) == 3:
+		err = s.on(args[2])
+	case option == "on":
+		return misuse("%s on needs one value", s.name)
+	case option != "off" && option != "get":
+		return misuse("unsupported option %q", option)
+	case len(args) != 2:
+		return misuse("%s %s takes no value", s.name, option)
+	case option == "off":
+		err = s.off()
 	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "http":
-		handleHTTP(args[1:])
-	case "https":
-		handleHTTPS(args[1:])
-	case "pac":
-		handlePAC(args[1:])
-	case "no_proxy":
-		handleNoProxy(args[1:])
+		var value string
+		if value, err = s.get(); err == nil {
+			say(stdout, "%s", value)
+		}
+	}
+	if err != nil {
+		say(stderr, "%v", err)
+		return exitFailed
+	}
+	return exitOK
+}
+
+func usage(w io.Writer, name string) {
+	say(w, "System proxy settings.\nUsage:\n\t%s <setting> <on|off|get> [value]", name)
+	for _, s := range settings {
+		say(w, "\t%s %s on %s", name, s.name, s.example)
+		say(w, "\t%s %s off", name, s.name)
+		say(w, "\t%s %s get", name, s.name)
 	}
 }
 
-func handleHTTP(args []string) {
-	if len(args) == 0 {
-		printDefaults()
-		return
-	}
-
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnHTTP(args[1])
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffHTTP()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetHTTP()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(out)
-	}
-}
-
-func handleHTTPS(args []string) {
-	if len(args) == 0 {
-		printDefaults()
-		return
-	}
-
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnHTTPS(args[1])
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffHTTPS()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetHTTPS()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(out)
-	}
-}
-
-func handleNoProxy(args []string) {
-	if len(args) == 0 {
-		printDefaults()
-		return
-	}
-
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnNoProxy(strings.Split(args[1], ","))
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffNoProxy()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetNoProxy()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(strings.Join(out, ","))
-	}
-}
-
-func handlePAC(args []string) {
-	if len(args) == 0 {
-		printDefaults()
-		return
-	}
-
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnPAC(args[1])
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffPAC()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetPAC()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(out)
-	}
+// say writes a line. A failure to write to the terminal is left at that:
+// there is nowhere to report it.
+func say(w io.Writer, format string, arg ...interface{}) {
+	_, _ = fmt.Fprintf(w, format+"\n", arg...)
 }
