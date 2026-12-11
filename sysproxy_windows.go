@@ -104,9 +104,18 @@ func getAllProxy() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	list := strings.Split(m["ProxyServer"], ";")
+	return parseProxyServer(m["ProxyServer"]), nil
+}
+
+// parseProxyServer reads the value of ProxyServer: protocol=address pairs
+// separated by semicolons, or a single address that is the proxy of every
+// protocol but SOCKS.
+func parseProxyServer(value string) map[string]string {
 	proxy := map[string]string{}
-	for _, item := range list {
+	for _, item := range strings.Split(value, ";") {
+		if item == "" {
+			continue
+		}
 		n := strings.SplitN(item, "=", 2)
 		if len(n) == 1 {
 			// A proxy without a protocol is the proxy of every protocol
@@ -118,7 +127,7 @@ func getAllProxy() (map[string]string, error) {
 		}
 		proxy[n[0]] = n[1]
 	}
-	return proxy, nil
+	return proxy
 }
 
 func OnPAC(pac string) error {
