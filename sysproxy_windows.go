@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"io"
+	"net"
 	"net/textproto"
 	"sort"
 	"strconv"
@@ -44,6 +45,10 @@ func GetNoProxy() ([]string, error) {
 }
 
 func OnHTTPS(address string) error {
+	_, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
 	b, err := getProxy()
 	if err != nil {
 		return err
@@ -91,6 +96,10 @@ func GetHTTPS() (string, error) {
 }
 
 func OnHTTP(address string) error {
+	_, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
 	b, err := getProxy()
 	if err != nil {
 		return err
