@@ -188,7 +188,15 @@ func OnPAC(pac string) error {
 }
 
 func OffPAC() error {
-	err := del("AutoConfigURL")
+	m, err := get("AutoConfigURL")
+	if err != nil {
+		return err
+	}
+	// reg.exe fails to delete a value that is not there.
+	if _, ok := m["AutoConfigURL"]; !ok {
+		return nil
+	}
+	err = del("AutoConfigURL")
 	if err != nil {
 		return err
 	}
