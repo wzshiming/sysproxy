@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -38,8 +39,8 @@ var settings = map[string]setting{
 	},
 }
 
-func printDefaults() {
-	fmt.Fprintf(os.Stderr, `System proxy settings.
+func printDefaults(w io.Writer) {
+	fmt.Fprintf(w, `System proxy settings.
 Usage: 
 	%[1]s <scheme> <option> <proxy address>
 	%[1]s http on 127.0.0.1:8080
@@ -61,31 +62,41 @@ Usage:
 	%[1]s pac off
 	%[1]s pac get
 `, name)
-	os.Exit(1)
 }
 
 func main() {
-	args := os.Args[1:]
+	logger := log.New(os.Stderr, "", log.LstdFlags)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, logger))
+}
+
+// run carries out the command line args, prints the value it gets to
+// stdout, and returns the exit status. Errors go to logger, and the usage to
+// stderr.
+func run(args []string, stdout, stderr io.Writer, logger *log.Logger) int {
+	usage := func() int {
+		printDefaults(stderr)
+		return 1
+	}
 	if len(args) == 0 {
-		printDefaults()
+		return usage()
 	}
 	s, ok := settings[args[0]]
 	if !ok {
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
+		logger.Printf("unsupport %q", args[0])
+		return usage()
 	}
 	if len(args) == 1 {
-		printDefaults()
+		return usage()
 	}
 
 	var err error
 	switch args[1] {
 	default:
-		log.Printf("unsupport %q", args[1])
-		printDefaults()
+		logger.Printf("unsupport %q", args[1])
+		return usage()
 	case "on":
 		if len(args) == 2 {
-			printDefaults()
+			return usage()
 		}
 		err = s.on(args[2])
 	case "off":
@@ -94,11 +105,12 @@ func main() {
 		var out string
 		out, err = s.get()
 		if err == nil {
-			fmt.Println(out)
+			fmt.Fprintln(stdout, out)
 		}
 	}
 	if err != nil {
-		log.Println(err)
-		printDefaults()
+		logger.Println(err)
+		return usage()
 	}
+	return 0
 }
