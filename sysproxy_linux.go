@@ -76,11 +76,7 @@ func OnHTTPS(address string) error {
 }
 
 func OffHTTPS() error {
-	err := reset("", "mode")
-	if err != nil {
-		return err
-	}
-	err = reset("https", "host")
+	err := reset("https", "host")
 	if err != nil {
 		return err
 	}
@@ -88,7 +84,7 @@ func OffHTTPS() error {
 	if err != nil {
 		return err
 	}
-	return nil
+	return leaveManualMode()
 }
 
 func GetHTTPS() (string, error) {
@@ -137,11 +133,7 @@ func OnHTTP(address string) error {
 }
 
 func OffHTTP() error {
-	err := reset("", "mode")
-	if err != nil {
-		return err
-	}
-	err = reset("http", "host")
+	err := reset("http", "host")
 	if err != nil {
 		return err
 	}
@@ -149,7 +141,29 @@ func OffHTTP() error {
 	if err != nil {
 		return err
 	}
-	return nil
+	return leaveManualMode()
+}
+
+// leaveManualMode turns manual mode off once neither the HTTP nor the HTTPS
+// proxy is left, so that turning one off leaves the other on.
+func leaveManualMode() error {
+	mode, err := get("", "mode")
+	if err != nil {
+		return err
+	}
+	if mode != "manual" {
+		return nil
+	}
+	for _, sub := range []string{"http", "https"} {
+		host, err := get(sub, "host")
+		if err != nil {
+			return err
+		}
+		if host != "" {
+			return nil
+		}
+	}
+	return reset("", "mode")
 }
 
 func GetHTTP() (string, error) {
@@ -189,9 +203,16 @@ func OnPAC(pac string) error {
 }
 
 func OffPAC() error {
-	err := reset("", "mode")
+	mode, err := get("", "mode")
 	if err != nil {
 		return err
+	}
+	// A mode of 'manual' belongs to the HTTP and HTTPS proxies.
+	if mode == "auto" {
+		err = reset("", "mode")
+		if err != nil {
+			return err
+		}
 	}
 	err = reset("", "autoconfig-url")
 	if err != nil {
