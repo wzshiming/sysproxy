@@ -18,15 +18,11 @@ const (
 	settingPath = `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings`
 )
 
-func OnNoProxy(list []string) error {
+func onNoProxy(list []string) error {
 	return setAndReload("ProxyOverride", strings.Join(nonEmpty(list), ";"))
 }
 
-func OffNoProxy() error {
-	return OnNoProxy(nil)
-}
-
-func GetNoProxy() ([]string, error) {
+func getNoProxy() ([]string, error) {
 	m, err := get("ProxyOverride")
 	if err != nil {
 		return nil, err
@@ -128,11 +124,11 @@ func parseProxyServer(value string) map[string]string {
 	return proxy
 }
 
-func OnPAC(pac string) error {
+func onPAC(pac string) error {
 	return setAndReload("AutoConfigURL", pac)
 }
 
-func OffPAC() error {
+func offPAC() error {
 	m, err := get("AutoConfigURL")
 	if err != nil {
 		return err
@@ -148,7 +144,7 @@ func OffPAC() error {
 	return reloadWinProxy()
 }
 
-func GetPAC() (string, error) {
+func getPAC() (string, error) {
 	m, err := get("AutoConfigURL")
 	if err != nil {
 		return "", err

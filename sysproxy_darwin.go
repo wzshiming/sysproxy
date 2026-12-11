@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-func OnNoProxy(list []string) error {
+func onNoProxy(list []string) error {
 	domains := nonEmpty(list)
 	if len(domains) == 0 {
 		// The word networksetup takes for an empty list.
@@ -25,11 +25,7 @@ func OnNoProxy(list []string) error {
 	return set("proxybypassdomains", s, domains...)
 }
 
-func OffNoProxy() error {
-	return OnNoProxy(nil)
-}
-
-func GetNoProxy() ([]string, error) {
+func getNoProxy() ([]string, error) {
 	m, err := get("proxybypassdomains")
 	if err != nil {
 		return nil, err
@@ -88,15 +84,15 @@ func getProxy(protocol string) (string, error) {
 	return net.JoinHostPort(header.Get("Server"), header.Get("Port")), nil
 }
 
-func OnPAC(pac string) error {
+func onPAC(pac string) error {
 	return turnOn("autoproxyurl", "autoproxystate", pac)
 }
 
-func OffPAC() error {
+func offPAC() error {
 	return turnOff("autoproxystate")
 }
 
-func GetPAC() (string, error) {
+func getPAC() (string, error) {
 	header, err := getEnabled("autoproxyurl")
 	if err != nil || header == nil {
 		return "", err
