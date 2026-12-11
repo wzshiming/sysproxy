@@ -205,20 +205,100 @@ func get(key string, inter string) (string, error) {
 	return command("networksetup", "-get"+key, inter)
 }
 
+// getNetworkInterface returns the name of the network service in use.
 func getNetworkInterface() (string, error) {
-	buf, err := command("sh", "-c", "networksetup -listnetworkserviceorder | grep -B 1 $(route -n get default | grep interface | awk '{print $2}')")
+	order, err := command("networksetup", "-listnetworkserviceorder")
 	if err != nil {
 		return "", err
 	}
-	reader := textproto.NewReader(bufio.NewReader(bytes.NewBufferString(buf)))
-	reg := regexp.MustCompile(`^\(\d+\)\s(.*)$`)
-	device, err := reader.ReadLine()
+	// Without a default route there is no answer, which chooseService
+	// copes with.
+	route, _ := command("route", "-n", "get", "default")
+	return chooseService(order, route, deviceConnected)
+}
+
+var (
+	serviceNameLine   = regexp.MustCompile(`^\((\d+|\*)\)\s*(.*)$`)
+	serviceDeviceLine = regexp.MustCompile(`^\(Hardware Port: .*, Device: (.*)\)$`)
+)
+
+// chooseService picks a service from the output of networksetup
+// -listnetworkserviceorder, which describes each service on two lines and
+// gives a disabled one (*) for a number:
+//
+//	(1) Wi-Fi
+//	(Hardware Port: Wi-Fi, Device: en0)
+//
+// It is the service of the device of the default route, as the output of
+// route -n get default names it. Without one, or when the device belongs to
+// no service, as the tunnel of a VPN does, it is the first connected service
+// in the order of preference of the system, or else the first service.
+func chooseService(order, route string, connected func(device string) bool) (string, error) {
+	type service struct {
+		name, device string
+		disabled     bool
+	}
+	var services []service
+	for _, line := range strings.Split(order, "\n") {
+		line = strings.TrimSpace(line)
+		// The device line goes first: it starts with a parenthesis too.
+		if m := serviceDeviceLine.FindStringSubmatch(line); m != nil {
+			if len(services) != 0 {
+				services[len(services)-1].device = strings.TrimSpace(m[1])
+			}
+			continue
+		}
+		if m := serviceNameLine.FindStringSubmatch(line); m != nil {
+			services = append(services, service{name: m[2], disabled: m[1] == "*"})
+		}
+	}
+	var enabled []service
+	for _, s := range services {
+		if !s.disabled {
+			enabled = append(enabled, s)
+		}
+	}
+	if len(enabled) == 0 {
+		return "", fmt.Errorf("unable to get network interface: no enabled network service")
+	}
+
+	device := ""
+	for _, line := range strings.Split(route, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "interface:") {
+			device = strings.TrimSpace(strings.TrimPrefix(line, "interface:"))
+		}
+	}
+	if device != "" {
+		for _, s := range enabled {
+			if s.device == device {
+				return s.name, nil
+			}
+		}
+	}
+	for _, s := range enabled {
+		if s.device != "" && connected(s.device) {
+			return s.name, nil
+		}
+	}
+	return enabled[0].name, nil
+}
+
+// deviceConnected reports whether the network device is up and has an address
+// other machines can reach it at.
+func deviceConnected(device string) bool {
+	iface, err := net.InterfaceByName(device)
+	if err != nil || iface.Flags&net.FlagUp == 0 {
+		return false
+	}
+	addrs, err := iface.Addrs()
 	if err != nil {
-		return "", err
+		return false
 	}
-	match := reg.FindStringSubmatch(device)
-	if len(match) <= 1 {
-		return "", fmt.Errorf("unable to get network interface")
+	for _, addr := range addrs {
+		if ipnet, ok := addr.(*net.IPNet); ok && ipnet.IP.IsGlobalUnicast() {
+			return true
+		}
 	}
-	return match[1], nil
+	return false
 }
