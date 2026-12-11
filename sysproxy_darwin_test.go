@@ -128,3 +128,30 @@ destination: default
 		t.Errorf("chooseService() = %q with every service disabled, want an error", got)
 	}
 }
+
+func TestEnabledServices(t *testing.T) {
+	order := `An asterisk (*) denotes that a network service is disabled.
+(1) Ethernet
+(Hardware Port: Ethernet, Device: en0)
+
+(*) Thunderbolt Bridge
+(Hardware Port: Thunderbolt Bridge, Device: bridge0)
+
+(2) Wi-Fi
+(Hardware Port: Wi-Fi, Device: en1)
+
+(3) USB 10/100/1000 LAN (2)
+(Hardware Port: USB 10/100/1000 LAN, Device: en5)
+
+(4) VPN
+(Hardware Port: L2TP, Device: )
+`
+	got := enabledServices(order)
+	want := []string{"Ethernet", "Wi-Fi", "USB 10/100/1000 LAN (2)", "VPN"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("enabledServices() = %q, want %q", got, want)
+	}
+	if got := enabledServices(""); len(got) != 0 {
+		t.Errorf("enabledServices(\"\") = %q, want none", got)
+	}
+}
