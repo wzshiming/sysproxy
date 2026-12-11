@@ -1,9 +1,11 @@
 package sysproxy
 
 import (
-	"bytes"
+	"fmt"
 	"net"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -11,21 +13,7 @@ const (
 )
 
 func OnNoProxy(list []string) error {
-	buf := bytes.NewBuffer(nil)
-	buf.WriteString("[ ")
-	for i, item := range list {
-		if item == "" {
-			continue
-		}
-		buf.WriteByte('\'')
-		buf.WriteString(item)
-		buf.WriteByte('\'')
-		if len(list)-1 != i {
-			buf.WriteString(", ")
-		}
-	}
-	buf.WriteString(" ]")
-	return set("", "ignore-hosts", buf.String())
+	return set("", "ignore-hosts", formatStrings(list))
 }
 
 func OffNoProxy() error {
@@ -37,22 +25,123 @@ func GetNoProxy() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	data = strings.TrimPrefix(data, "@as")
-	data = strings.TrimSpace(data)
-	data = strings.TrimPrefix(data, "[")
-	data = strings.TrimSuffix(data, "]")
-	data = strings.TrimSpace(data)
-	if data == "" {
-		return []string{}, nil
+	return parseStrings(data)
+}
+
+// formatStrings returns list, without its empty entries, as a GVariant array
+// of strings.
+func formatStrings(list []string) string {
+	quoted := make([]string, 0, len(list))
+	for _, item := range list {
+		if item == "" {
+			continue
+		}
+		var b strings.Builder
+		b.WriteByte('\'')
+		for _, r := range item {
+			switch r {
+			case '\'', '\\':
+				b.WriteByte('\\')
+				b.WriteRune(r)
+			case '\n':
+				b.WriteString(`\n`)
+			case '\t':
+				b.WriteString(`\t`)
+			default:
+				b.WriteRune(r)
+			}
+		}
+		b.WriteByte('\'')
+		quoted = append(quoted, b.String())
 	}
-	list := strings.Split(data, ",")
-	for i := range list {
-		item := list[i]
-		item = strings.TrimSpace(item)
-		item = strings.Trim(item, "'")
-		list[i] = item
+	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+// parseStrings reads a GVariant array of strings, as gsettings prints it:
+// ['a', 'b'], or @as [] when it is empty.
+func parseStrings(s string) ([]string, error) {
+	text := strings.TrimSpace(s)
+	text = strings.TrimSpace(strings.TrimPrefix(text, "@as"))
+	if len(text) < 2 || text[0] != '[' || text[len(text)-1] != ']' {
+		return nil, fmt.Errorf("unexpected list from gsettings: %q", s)
+	}
+	text = strings.TrimSpace(text[1 : len(text)-1])
+	list := []string{}
+	for text != "" {
+		item, rest, err := scanString(text)
+		if err != nil {
+			return nil, fmt.Errorf("unexpected list from gsettings: %q: %w", s, err)
+		}
+		list = append(list, item)
+		rest = strings.TrimSpace(rest)
+		if rest != "" {
+			if rest[0] != ',' {
+				return nil, fmt.Errorf("unexpected list from gsettings: %q", s)
+			}
+			rest = strings.TrimSpace(rest[1:])
+		}
+		text = rest
 	}
 	return list, nil
+}
+
+// scanString reads the GVariant string literal at the start of s, which is
+// quoted with ' or " and uses backslash escapes, and returns its value and
+// what follows it.
+func scanString(s string) (value, rest string, err error) {
+	if s == "" || (s[0] != '\'' && s[0] != '"') {
+		return "", "", fmt.Errorf("no string literal at %q", s)
+	}
+	quote := s[0]
+	var b strings.Builder
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == quote:
+			return b.String(), s[i+1:], nil
+		case c != '\\':
+			b.WriteByte(c)
+		default:
+			i++
+			if i == len(s) {
+				return "", "", fmt.Errorf("unfinished escape in %q", s)
+			}
+			switch s[i] {
+			case 'n':
+				b.WriteByte('\n')
+			case 'r':
+				b.WriteByte('\r')
+			case 't':
+				b.WriteByte('\t')
+			case 'a':
+				b.WriteByte('\a')
+			case 'b':
+				b.WriteByte('\b')
+			case 'f':
+				b.WriteByte('\f')
+			case 'v':
+				b.WriteByte('\v')
+			case 'u', 'U':
+				digits := 4
+				if s[i] == 'U' {
+					digits = 8
+				}
+				if i+digits >= len(s) {
+					return "", "", fmt.Errorf("unfinished escape in %q", s)
+				}
+				n, err := strconv.ParseUint(s[i+1:i+1+digits], 16, 32)
+				if err != nil || !utf8.ValidRune(rune(n)) {
+					return "", "", fmt.Errorf("bad escape in %q", s)
+				}
+				b.WriteRune(rune(n))
+				i += digits
+			default:
+				// \\, \' and \" stand for the character itself.
+				b.WriteByte(s[i])
+			}
+		}
+	}
+	return "", "", fmt.Errorf("unfinished string literal %q", s)
 }
 
 func OnHTTPS(address string) error {
