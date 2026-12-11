@@ -62,3 +62,14 @@ func OffFTP() error { return offProxy(protocolFTP) }
 // GetFTP returns the address of the FTP proxy of the system, or "" when it is
 // off.
 func GetFTP() (string, error) { return getProxy(protocolFTP) }
+
+// nonEmpty returns the entries of list that are not empty.
+func nonEmpty(list []string) []string {
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		if item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}

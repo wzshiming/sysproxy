@@ -12,12 +12,7 @@ import (
 )
 
 func OnNoProxy(list []string) error {
-	domains := make([]string, 0, len(list))
-	for _, item := range list {
-		if item != "" {
-			domains = append(domains, item)
-		}
-	}
+	domains := nonEmpty(list)
 	if len(domains) == 0 {
 		// The word networksetup takes for an empty list.
 		domains = []string{"Empty"}

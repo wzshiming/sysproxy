@@ -17,7 +17,7 @@ const (
 )
 
 func OnNoProxy(list []string) error {
-	return setAndReload("ProxyOverride", strings.Join(list, ";"))
+	return setAndReload("ProxyOverride", strings.Join(nonEmpty(list), ";"))
 }
 
 func OffNoProxy() error {
@@ -29,11 +29,7 @@ func GetNoProxy() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	proxyOverride := m["ProxyOverride"]
-	if proxyOverride == "" {
-		return []string{}, nil
-	}
-	return strings.Split(proxyOverride, ";"), nil
+	return nonEmpty(strings.Split(m["ProxyOverride"], ";")), nil
 }
 
 func onProxy(protocol, address string) error {
