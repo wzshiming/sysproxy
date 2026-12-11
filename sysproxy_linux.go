@@ -266,11 +266,18 @@ func OffPAC() error {
 	if err != nil {
 		return err
 	}
-	// A mode of 'manual' belongs to the HTTP, HTTPS, SOCKS and FTP proxies.
+	// A mode of 'manual' belongs to the HTTP, HTTPS, SOCKS and FTP proxies,
+	// and a mode of 'auto' without a URL to the automatic detection.
 	if mode == "auto" {
-		err = reset("", "mode")
+		url, err := get("", "autoconfig-url")
 		if err != nil {
 			return err
+		}
+		if url != "" {
+			err = reset("", "mode")
+			if err != nil {
+				return err
+			}
 		}
 	}
 	return reset("", "autoconfig-url")
@@ -285,6 +292,40 @@ func GetPAC() (string, error) {
 		return "", nil
 	}
 	return get("", "autoconfig-url")
+}
+
+// In mode 'auto' the desktop uses the PAC file of autoconfig-url, or, when
+// that is empty, looks for one on the network.
+
+func onAutoDetect() error {
+	err := reset("", "autoconfig-url")
+	if err != nil {
+		return err
+	}
+	return set("", "mode", "auto")
+}
+
+func offAutoDetect() error {
+	on, err := getAutoDetect()
+	if err != nil || !on {
+		return err
+	}
+	return reset("", "mode")
+}
+
+func getAutoDetect() (bool, error) {
+	mode, err := get("", "mode")
+	if err != nil {
+		return false, err
+	}
+	if mode != "auto" {
+		return false, nil
+	}
+	url, err := get("", "autoconfig-url")
+	if err != nil {
+		return false, err
+	}
+	return url == "", nil
 }
 
 // schema returns the name of the schema of sub, or of the proxy settings as
