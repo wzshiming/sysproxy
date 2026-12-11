@@ -1,8 +1,10 @@
 package sysproxy
 
 import (
+	"errors"
 	"fmt"
 	"net"
+	"os/exec"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -295,12 +297,12 @@ func schema(sub string) string {
 }
 
 func reset(sub, key string) error {
-	_, err := command("gsettings", "reset", schema(sub), key)
+	_, err := gsettings("reset", schema(sub), key)
 	return err
 }
 
 func get(sub, key string) (string, error) {
-	out, err := command("gsettings", "get", schema(sub), key)
+	out, err := gsettings("get", schema(sub), key)
 	if err != nil {
 		return "", err
 	}
@@ -308,6 +310,51 @@ func get(sub, key string) (string, error) {
 }
 
 func set(sub, key string, val string) error {
-	_, err := command("gsettings", "set", schema(sub), key, val)
+	_, err := gsettings("set", schema(sub), key, val)
 	return err
 }
+
+// gsettings runs gsettings. When it fails because gsettings is not
+// installed, or because the system has no proxy settings of GNOME, as
+// desktops other than GNOME may not, the error is an ErrUnsupported.
+func gsettings(arg ...string) (string, error) {
+	out, err := command("gsettings", arg...)
+	if err != nil && !hasSchema(err) {
+		return "", &unsupportedError{err}
+	}
+	return out, err
+}
+
+// hasSchema reports whether gsettings is installed and knows the schema of
+// the proxy settings, after gsettings failed with err. The list of the
+// schemas answers whatever the language of the messages of gsettings. When
+// that cannot be told, it says yes, so as not to hide err.
+func hasSchema(err error) bool {
+	if errors.Is(err, exec.ErrNotFound) {
+		return false
+	}
+	out, err := command("gsettings", "list-schemas")
+	if err != nil {
+		return true
+	}
+	for _, name := range strings.Fields(out) {
+		if name == scheme {
+			return true
+		}
+	}
+	return false
+}
+
+// unsupportedError is a failure that means the system has no proxy settings
+// this package can change. It is an ErrUnsupported.
+type unsupportedError struct {
+	err error
+}
+
+func (e *unsupportedError) Error() string {
+	return ErrUnsupported.Error() + ": " + e.err.Error()
+}
+
+func (e *unsupportedError) Is(target error) bool { return target == ErrUnsupported }
+
+func (e *unsupportedError) Unwrap() error { return e.err }

@@ -1,6 +1,9 @@
 package sysproxy
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -72,5 +75,91 @@ func TestFormatStrings(t *testing.T) {
 				t.Errorf("parseStrings(%s) = %q, want %q", got, back, want)
 			}
 		}
+	}
+}
+
+// fakeGsettings puts a gsettings that runs script, a shell script, first in
+// PATH for the length of the test. With an empty script there is no
+// gsettings at all.
+func fakeGsettings(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	if script != "" {
+		err := os.WriteFile(filepath.Join(dir, "gsettings"), []byte("#!/bin/sh\n"+script), 0o755)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := os.Getenv("PATH")
+	t.Cleanup(func() { os.Setenv("PATH", old) })
+	// Only the directory, so that a gsettings of the machine is not found.
+	// The fake one needs nothing but the builtins of the shell.
+	os.Setenv("PATH", dir)
+}
+
+func TestUnsupported(t *testing.T) {
+	tests := []struct {
+		name        string
+		script      string
+		unsupported bool
+	}{
+		{
+			name:        "no gsettings",
+			unsupported: true,
+		},
+		{
+			name: "no schema",
+			script: `if [ "$1" = list-schemas ]; then echo org.gnome.desktop.interface; exit 0; fi
+echo "No such schema “org.gnome.system.proxy”" >&2; exit 1
+`,
+			unsupported: true,
+		},
+		{
+			// The message does not matter, only the list of schemas.
+			name: "no schema, in another language",
+			script: `if [ "$1" = list-schemas ]; then exit 0; fi
+echo "没有该方案" >&2; exit 1
+`,
+			unsupported: true,
+		},
+		{
+			name: "other failure",
+			script: `if [ "$1" = list-schemas ]; then echo org.gnome.system.proxy; echo org.gnome.system.proxy.http; exit 0; fi
+echo "something else" >&2; exit 1
+`,
+		},
+		{
+			// When the schemas cannot be listed either, the first error is
+			// kept as it is.
+			name:   "broken gsettings",
+			script: "echo broken >&2; exit 1\n",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fakeGsettings(t, test.script)
+			_, err := GetHTTP()
+			if err == nil {
+				t.Fatal("GetHTTP did not fail")
+			}
+			if got := errors.Is(err, ErrUnsupported); got != test.unsupported {
+				t.Errorf("errors.Is(%v, ErrUnsupported) = %v, want %v", err, got, test.unsupported)
+			}
+			if err := OnHTTP("127.0.0.1:8080"); errors.Is(err, ErrUnsupported) != test.unsupported {
+				t.Errorf("OnHTTP: %v", err)
+			}
+		})
+	}
+}
+
+func TestSupported(t *testing.T) {
+	fakeGsettings(t, `case "$1" in
+get) echo "'none'" ;;
+*) echo "unexpected $*" >&2; exit 1 ;;
+esac
+`)
+	got, err := GetHTTP()
+	if err != nil || got != "" {
+		t.Fatalf("GetHTTP() = %q, %v", got, err)
 	}
 }
