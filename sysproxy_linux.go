@@ -157,7 +157,7 @@ func OnHTTPS(address string) error {
 	if err != nil {
 		return err
 	}
-	err = setManualMode("http")
+	err = setManualMode("http", "socks")
 	if err != nil {
 		return err
 	}
@@ -214,7 +214,7 @@ func OnHTTP(address string) error {
 	if err != nil {
 		return err
 	}
-	err = setManualMode("https")
+	err = setManualMode("https", "socks")
 	if err != nil {
 		return err
 	}
@@ -223,9 +223,9 @@ func OnHTTP(address string) error {
 
 // setManualMode turns manual mode on. The desktop keeps the hosts of a
 // configuration that was switched off, and manual mode brings every stored
-// host into effect, so coming from another mode it first forgets the host of
-// the other kind of proxy.
-func setManualMode(other string) error {
+// host into effect, so coming from another mode it first forgets the hosts of
+// the other kinds of proxy.
+func setManualMode(others ...string) error {
 	mode, err := get("", "mode")
 	if err != nil {
 		return err
@@ -233,13 +233,15 @@ func setManualMode(other string) error {
 	if mode == "manual" {
 		return nil
 	}
-	err = reset(other, "host")
-	if err != nil {
-		return err
-	}
-	err = reset(other, "port")
-	if err != nil {
-		return err
+	for _, other := range others {
+		err = reset(other, "host")
+		if err != nil {
+			return err
+		}
+		err = reset(other, "port")
+		if err != nil {
+			return err
+		}
 	}
 	return set("", "mode", "manual")
 }
@@ -256,8 +258,8 @@ func OffHTTP() error {
 	return leaveManualMode()
 }
 
-// leaveManualMode turns manual mode off once neither the HTTP nor the HTTPS
-// proxy is left, so that turning one off leaves the other on.
+// leaveManualMode turns manual mode off once none of the HTTP, HTTPS and
+// SOCKS proxies is left, so that turning one off leaves the others on.
 func leaveManualMode() error {
 	mode, err := get("", "mode")
 	if err != nil {
@@ -266,7 +268,7 @@ func leaveManualMode() error {
 	if mode != "manual" {
 		return nil
 	}
-	for _, sub := range []string{"http", "https"} {
+	for _, sub := range []string{"http", "https", "socks"} {
 		host, err := get(sub, "host")
 		if err != nil {
 			return err
@@ -302,6 +304,62 @@ func GetHTTP() (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
+func OnSOCKS(address string) error {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	err = set("socks", "host", host)
+	if err != nil {
+		return err
+	}
+	err = set("socks", "port", port)
+	if err != nil {
+		return err
+	}
+	err = setManualMode("http", "https")
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func OffSOCKS() error {
+	err := reset("socks", "host")
+	if err != nil {
+		return err
+	}
+	err = reset("socks", "port")
+	if err != nil {
+		return err
+	}
+	return leaveManualMode()
+}
+
+func GetSOCKS() (string, error) {
+	mode, err := get("", "mode")
+	if err != nil {
+		return "", err
+	}
+	if mode != "manual" {
+		return "", nil
+	}
+	host, err := get("socks", "host")
+	if err != nil {
+		return "", err
+	}
+	// In manual mode a proxy without a host is not in effect; its port
+	// still holds the default of the schema.
+	if host == "" {
+		return "", nil
+	}
+	port, err := get("socks", "port")
+	if err != nil {
+		return "", err
+	}
+	return net.JoinHostPort(host, port), nil
+}
+
 func OnPAC(pac string) error {
 	err := set("", "autoconfig-url", pac)
 	if err != nil {
@@ -319,7 +377,7 @@ func OffPAC() error {
 	if err != nil {
 		return err
 	}
-	// A mode of 'manual' belongs to the HTTP and HTTPS proxies.
+	// A mode of 'manual' belongs to the HTTP, HTTPS and SOCKS proxies.
 	if mode == "auto" {
 		err = reset("", "mode")
 		if err != nil {

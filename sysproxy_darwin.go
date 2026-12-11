@@ -163,6 +163,58 @@ func GetHTTP() (string, error) {
 	return "", nil
 }
 
+func OnSOCKS(address string) error {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	s, err := getNetworkInterface()
+	if err != nil {
+		return err
+	}
+	err = set("socksfirewallproxy", s, host, port)
+	if err != nil {
+		return err
+	}
+	err = set("socksfirewallproxystate", s, "on")
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func OffSOCKS() error {
+	s, err := getNetworkInterface()
+	if err != nil {
+		return err
+	}
+	err = set("socksfirewallproxystate", s, "off")
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func GetSOCKS() (string, error) {
+	s, err := getNetworkInterface()
+	if err != nil {
+		return "", err
+	}
+	buf, err := get("socksfirewallproxy", s)
+	if err != nil {
+		return "", err
+	}
+	reader := textproto.NewReader(bufio.NewReader(bytes.NewBufferString(buf)))
+	header, err := reader.ReadMIMEHeader()
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+	if header.Get("Enabled") == "Yes" {
+		return net.JoinHostPort(header.Get("Server"), header.Get("Port")), nil
+	}
+	return "", nil
+}
+
 func OnPAC(pac string) error {
 	s, err := getNetworkInterface()
 	if err != nil {

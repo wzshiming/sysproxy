@@ -146,6 +146,57 @@ func GetHTTP() (string, error) {
 	return m["http"], nil
 }
 
+func OnSOCKS(address string) error {
+	_, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	b, err := getProxy()
+	if err != nil {
+		return err
+	}
+	m := map[string]string{}
+	if b {
+		m, err = getAllProxy()
+		if err != nil {
+			return err
+		}
+	}
+	m["socks"] = address
+	return setAllProxy(m)
+}
+
+func OffSOCKS() error {
+	b, err := getProxy()
+	if err != nil {
+		return err
+	}
+	m := map[string]string{}
+	if b {
+		m, err = getAllProxy()
+		if err != nil {
+			return err
+		}
+	}
+	delete(m, "socks")
+	return setAllProxy(m)
+}
+
+func GetSOCKS() (string, error) {
+	b, err := getProxy()
+	if err != nil {
+		return "", err
+	}
+	if !b {
+		return "", nil
+	}
+	m, err := getAllProxy()
+	if err != nil {
+		return "", err
+	}
+	return m["socks"], nil
+}
+
 func setAllProxy(m map[string]string) error {
 	list := make([]string, 0, len(m))
 	for key, item := range m {
