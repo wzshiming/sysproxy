@@ -3,6 +3,7 @@ package sysproxy
 import (
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -47,8 +48,11 @@ func (f *fakeSystem) install(t *testing.T) {
 			return nil
 		}
 		value := func(s *Settings) string {
-			if name == "NoProxy" {
+			switch name {
+			case "NoProxy":
 				return strings.Join(s.NoProxy, ",")
+			case "AutoDetect":
+				return strconv.FormatBool(s.AutoDetect)
 			}
 			return *field[name](s)
 		}
@@ -59,12 +63,15 @@ func (f *fakeSystem) install(t *testing.T) {
 					return err
 				}
 				v := f.values[name]
-				if name == "NoProxy" {
+				switch name {
+				case "NoProxy":
 					s.NoProxy = nil
 					if v != "" {
 						s.NoProxy = strings.Split(v, ",")
 					}
-				} else {
+				case "AutoDetect":
+					s.AutoDetect = v == "true"
+				default:
 					*field[name](s) = v
 				}
 				return nil
@@ -93,10 +100,11 @@ func (f *fakeSystem) install(t *testing.T) {
 func TestGet(t *testing.T) {
 	f := &fakeSystem{
 		values: map[string]string{
-			"HTTP":    "127.0.0.1:8080",
-			"SOCKS":   "127.0.0.1:1080",
-			"FTP":     "127.0.0.1:2121",
-			"NoProxy": "localhost,127.0.0.1",
+			"HTTP":       "127.0.0.1:8080",
+			"SOCKS":      "127.0.0.1:1080",
+			"FTP":        "127.0.0.1:2121",
+			"NoProxy":    "localhost,127.0.0.1",
+			"AutoDetect": "true",
 		},
 		unsupported: map[string]bool{"FTP": true},
 	}
@@ -107,9 +115,10 @@ func TestGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Settings{
-		HTTP:    "127.0.0.1:8080",
-		SOCKS:   "127.0.0.1:1080",
-		NoProxy: []string{"localhost", "127.0.0.1"},
+		HTTP:       "127.0.0.1:8080",
+		SOCKS:      "127.0.0.1:1080",
+		NoProxy:    []string{"localhost", "127.0.0.1"},
+		AutoDetect: true,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Get() = %+v, want %+v", got, want)
@@ -133,8 +142,9 @@ func TestGet(t *testing.T) {
 func TestSet(t *testing.T) {
 	f := &fakeSystem{
 		values: map[string]string{
-			"PAC":   "http://127.0.0.1/proxy.pac",
-			"HTTPS": "127.0.0.1:8443",
+			"PAC":        "http://127.0.0.1/proxy.pac",
+			"HTTPS":      "127.0.0.1:8443",
+			"AutoDetect": "true",
 		},
 		unsupported: map[string]bool{"FTP": true},
 	}
@@ -158,7 +168,7 @@ func TestSet(t *testing.T) {
 	}
 	// Every setting is turned off before any is turned on, and the
 	// unsupported FTP proxy, which is empty, is no error.
-	wantCalls := []string{"off PAC", "off HTTPS", "off FTP", "on HTTP", "on SOCKS", "on NoProxy"}
+	wantCalls := []string{"off AutoDetect", "off PAC", "off HTTPS", "off FTP", "on HTTP", "on SOCKS", "on NoProxy"}
 	if !reflect.DeepEqual(f.calls, wantCalls) {
 		t.Fatalf("Set called %q, want %q", f.calls, wantCalls)
 	}
@@ -170,6 +180,53 @@ func TestSet(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, s) {
 		t.Fatalf("Get() = %+v after Set(%+v)", got, s)
+	}
+}
+
+// Get and Set put the automatic detection back too.
+func TestSetAutoDetect(t *testing.T) {
+	f := &fakeSystem{
+		values: map[string]string{"AutoDetect": "true"},
+	}
+	f.install(t)
+
+	saved, err := Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (Settings{AutoDetect: true}); !reflect.DeepEqual(saved, want) {
+		t.Fatalf("Get() = %+v, want %+v", saved, want)
+	}
+
+	if err := Set(Settings{HTTP: "127.0.0.1:8080"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"HTTP": "127.0.0.1:8080"}; !reflect.DeepEqual(f.values, want) {
+		t.Fatalf("Set left %q, want %q", f.values, want)
+	}
+
+	f.calls = nil
+	if err := Set(saved); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"AutoDetect": "true"}; !reflect.DeepEqual(f.values, want) {
+		t.Fatalf("Set left %q, want %q", f.values, want)
+	}
+	// The HTTP proxy goes off first: on Linux turning it off afterwards
+	// could put the automatic detection out of effect.
+	if want := []string{"off PAC", "off HTTP", "off HTTPS", "off SOCKS", "off FTP", "off NoProxy", "on AutoDetect"}; !reflect.DeepEqual(f.calls, want) {
+		t.Fatalf("Set called %q, want %q", f.calls, want)
+	}
+
+	// Where the system has no automatic detection, having it off is no
+	// error, and having it on is one.
+	f.unsupported = map[string]bool{"AutoDetect": true}
+	if err := Set(Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	err = Set(Settings{AutoDetect: true})
+	if !errors.Is(err, ErrUnsupported) || !strings.HasPrefix(err.Error(), "AutoDetect: ") {
+		t.Fatalf("Set with AutoDetect on an unsupported system: %v", err)
 	}
 }
 

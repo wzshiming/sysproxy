@@ -35,6 +35,10 @@ func TestSettings(t *testing.T) {
 		},
 		{PAC: "http://127.0.0.1:1080/proxy.pac"},
 		{SOCKS: "127.0.0.1:1081"},
+		{AutoDetect: true},
+		// The proxies take the place of the automatic detection.
+		{HTTP: "127.0.0.1:8080"},
+		{AutoDetect: true, NoProxy: []string{"localhost"}},
 		// Every setting off.
 		{},
 	}
