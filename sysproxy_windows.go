@@ -167,10 +167,11 @@ func getAllProxy() (map[string]string, error) {
 	for _, item := range list {
 		n := strings.SplitN(item, "=", 2)
 		if len(n) == 1 {
+			// A proxy without a protocol is the proxy of every protocol
+			// but SOCKS.
 			proxy["http"] = item
 			proxy["https"] = item
 			proxy["ftp"] = item
-			proxy["socks"] = item
 			break
 		}
 		proxy[n[0]] = n[1]
