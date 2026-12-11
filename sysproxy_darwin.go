@@ -3,7 +3,7 @@ package sysproxy
 import (
 	"bufio"
 	"bytes"
-	"fmt"
+	"errors"
 	"io"
 	"net"
 	"net/textproto"
@@ -12,10 +12,6 @@ import (
 )
 
 func OnNoProxy(list []string) error {
-	s, err := getNetworkServices()
-	if err != nil {
-		return err
-	}
 	domains := make([]string, 0, len(list))
 	for _, item := range list {
 		if item != "" {
@@ -26,23 +22,19 @@ func OnNoProxy(list []string) error {
 		// The word networksetup takes for an empty list.
 		domains = []string{"Empty"}
 	}
-	return set("proxybypassdomains", s, domains...)
-}
-
-func OffNoProxy() error {
 	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
-	return set("proxybypassdomains", s, "Empty")
+	return set("proxybypassdomains", s, domains...)
+}
+
+func OffNoProxy() error {
+	return OnNoProxy(nil)
 }
 
 func GetNoProxy() ([]string, error) {
-	s, err := getNetworkInterface()
-	if err != nil {
-		return nil, err
-	}
-	m, err := get("proxybypassdomains", s)
+	m, err := get("proxybypassdomains")
 	if err != nil {
 		return nil, err
 	}
@@ -59,223 +51,102 @@ func GetNoProxy() ([]string, error) {
 	return list, nil
 }
 
-func OnHTTPS(address string) error {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	s, err := getNetworkServices()
-	if err != nil {
-		return err
-	}
-	err = set("securewebproxy", s, host, port)
-	if err != nil {
-		return err
-	}
-	err = set("securewebproxystate", s, "on")
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func OffHTTPS() error {
-	s, err := getNetworkServices()
-	if err != nil {
-		return err
-	}
-	err = set("securewebproxystate", s, "off")
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func GetHTTPS() (string, error) {
-	s, err := getNetworkInterface()
-	if err != nil {
-		return "", err
-	}
-	buf, err := get("securewebproxy", s)
-	if err != nil {
-		return "", err
-	}
-	reader := textproto.NewReader(bufio.NewReader(bytes.NewBufferString(buf)))
-	header, err := reader.ReadMIMEHeader()
-	if err != nil && err != io.EOF {
-		return "", err
-	}
-	if header.Get("Enabled") == "Yes" {
-		return net.JoinHostPort(header.Get("Server"), header.Get("Port")), nil
-	}
-	return "", nil
-}
-
-func OnHTTP(address string) error {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	s, err := getNetworkServices()
-	if err != nil {
-		return err
-	}
-	err = set("webproxy", s, host, port)
-	if err != nil {
-		return err
-	}
-	err = set("webproxystate", s, "on")
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func OffHTTP() error {
-	s, err := getNetworkServices()
-	if err != nil {
-		return err
-	}
-	err = set("webproxystate", s, "off")
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func GetHTTP() (string, error) {
-	s, err := getNetworkInterface()
-	if err != nil {
-		return "", err
-	}
-	buf, err := get("webproxy", s)
-	if err != nil {
-		return "", err
-	}
-	reader := textproto.NewReader(bufio.NewReader(bytes.NewBufferString(buf)))
-	header, err := reader.ReadMIMEHeader()
-	if err != nil && err != io.EOF {
-		return "", err
-	}
-	if header.Get("Enabled") == "Yes" {
-		return net.JoinHostPort(header.Get("Server"), header.Get("Port")), nil
-	}
-	return "", nil
-}
-
-func OnSOCKS(address string) error {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	s, err := getNetworkServices()
-	if err != nil {
-		return err
-	}
-	err = set("socksfirewallproxy", s, host, port)
-	if err != nil {
-		return err
-	}
-	err = set("socksfirewallproxystate", s, "on")
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func OffSOCKS() error {
-	s, err := getNetworkServices()
-	if err != nil {
-		return err
-	}
-	err = set("socksfirewallproxystate", s, "off")
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func GetSOCKS() (string, error) {
-	s, err := getNetworkInterface()
-	if err != nil {
-		return "", err
-	}
-	buf, err := get("socksfirewallproxy", s)
-	if err != nil {
-		return "", err
-	}
-	reader := textproto.NewReader(bufio.NewReader(bytes.NewBufferString(buf)))
-	header, err := reader.ReadMIMEHeader()
-	if err != nil && err != io.EOF {
-		return "", err
-	}
-	if header.Get("Enabled") == "Yes" {
-		return net.JoinHostPort(header.Get("Server"), header.Get("Port")), nil
-	}
-	return "", nil
-}
-
-// The networksetup of current macOS has no FTP proxy commands any more, so the
+// proxySettings names the networksetup setting of each kind of proxy. The
+// networksetup of current macOS has no FTP proxy commands any more, so the
 // FTP proxy cannot be set or read.
-
-func OnFTP(address string) error {
-	return ErrUnsupported
+var proxySettings = map[string]string{
+	protocolHTTP:  "webproxy",
+	protocolHTTPS: "securewebproxy",
+	protocolSOCKS: "socksfirewallproxy",
 }
 
-func OffFTP() error {
-	return ErrUnsupported
+func onProxy(protocol, address string) error {
+	key, ok := proxySettings[protocol]
+	if !ok {
+		return ErrUnsupported
+	}
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	return turnOn(key, key+"state", host, port)
 }
 
-func GetFTP() (string, error) {
-	return "", ErrUnsupported
+func offProxy(protocol string) error {
+	key, ok := proxySettings[protocol]
+	if !ok {
+		return ErrUnsupported
+	}
+	return turnOff(key + "state")
+}
+
+func getProxy(protocol string) (string, error) {
+	key, ok := proxySettings[protocol]
+	if !ok {
+		return "", ErrUnsupported
+	}
+	header, err := getEnabled(key)
+	if err != nil || header == nil {
+		return "", err
+	}
+	return net.JoinHostPort(header.Get("Server"), header.Get("Port")), nil
 }
 
 func OnPAC(pac string) error {
-	s, err := getNetworkServices()
-	if err != nil {
-		return err
-	}
-	err = set("autoproxyurl", s, pac)
-	if err != nil {
-		return err
-	}
-	err = set("autoproxystate", s, "on")
-	if err != nil {
-		return err
-	}
-	return nil
+	return turnOn("autoproxyurl", "autoproxystate", pac)
 }
 
 func OffPAC() error {
+	return turnOff("autoproxystate")
+}
+
+func GetPAC() (string, error) {
+	header, err := getEnabled("autoproxyurl")
+	if err != nil || header == nil {
+		return "", err
+	}
+	return header.Get("URL"), nil
+}
+
+// turnOn gives the setting key its value on each of the network services,
+// and then switches it on with the setting state.
+func turnOn(key, state string, value ...string) error {
 	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
-	err = set("autoproxystate", s, "off")
+	err = set(key, s, value...)
 	if err != nil {
 		return err
 	}
-	return nil
+	return set(state, s, "on")
 }
 
-func GetPAC() (string, error) {
-	s, err := getNetworkInterface()
+// turnOff switches the setting state off on each of the network services.
+func turnOff(state string) error {
+	s, err := getNetworkServices()
 	if err != nil {
-		return "", err
+		return err
 	}
-	buf, err := get("autoproxyurl", s)
+	return set(state, s, "off")
+}
+
+// getEnabled returns the fields networksetup prints for the setting key of
+// the network service in use, or nil when the setting is off.
+func getEnabled(key string) (textproto.MIMEHeader, error) {
+	buf, err := get(key)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	reader := textproto.NewReader(bufio.NewReader(bytes.NewBufferString(buf)))
 	header, err := reader.ReadMIMEHeader()
 	if err != nil && err != io.EOF {
-		return "", err
+		return nil, err
 	}
-	if header.Get("Enabled") == "Yes" {
-		return header.Get("URL"), nil
+	if header.Get("Enabled") != "Yes" {
+		return nil, nil
 	}
-	return "", nil
+	return header, nil
 }
 
 // set changes a setting of each of the network services, so that the
@@ -292,7 +163,12 @@ func set(key string, services []string, value ...string) error {
 	return first
 }
 
-func get(key string, inter string) (string, error) {
+// get reads a setting of the network service in use.
+func get(key string) (string, error) {
+	inter, err := getNetworkInterface()
+	if err != nil {
+		return "", err
+	}
 	return command("networksetup", "-get"+key, inter)
 }
 
@@ -304,24 +180,17 @@ func getNetworkServices() ([]string, error) {
 	}
 	services := enabledServices(order)
 	if len(services) == 0 {
-		return nil, fmt.Errorf("unable to get network interface: no enabled network service")
+		return nil, errNoService
 	}
 	return services, nil
 }
 
 // enabledServices returns the names of the enabled services in the output of
-// networksetup -listnetworkserviceorder, which numbers each enabled service
-// and gives a disabled one (*) instead.
+// networksetup -listnetworkserviceorder.
 func enabledServices(order string) []string {
 	var names []string
-	for _, line := range strings.Split(order, "\n") {
-		line = strings.TrimSpace(line)
-		if serviceDeviceLine.MatchString(line) {
-			continue
-		}
-		if m := serviceNameLine.FindStringSubmatch(line); m != nil && m[1] != "*" {
-			names = append(names, m[2])
-		}
+	for _, s := range parseServices(order) {
+		names = append(names, s.name)
 	}
 	return names
 }
@@ -343,44 +212,53 @@ var (
 	serviceDeviceLine = regexp.MustCompile(`^\(Hardware Port: .*, Device: (.*)\)$`)
 )
 
-// chooseService picks a service from the output of networksetup
+var errNoService = errors.New("unable to get network interface: no enabled network service")
+
+// service is a network service and the device it runs on.
+type service struct {
+	name, device string
+}
+
+// parseServices returns the enabled services in the output of networksetup
 // -listnetworkserviceorder, which describes each service on two lines and
 // gives a disabled one (*) for a number:
 //
 //	(1) Wi-Fi
 //	(Hardware Port: Wi-Fi, Device: en0)
-//
-// It is the service of the device of the default route, as the output of
-// route -n get default names it. Without one, or when the device belongs to
-// no service, as the tunnel of a VPN does, it is the first connected service
-// in the order of preference of the system, or else the first service.
-func chooseService(order, route string, connected func(device string) bool) (string, error) {
-	type service struct {
-		name, device string
-		disabled     bool
-	}
+func parseServices(order string) []service {
 	var services []service
+	// Whether the last name line was that of an enabled service, the one
+	// its device line belongs to.
+	enabled := false
 	for _, line := range strings.Split(order, "\n") {
 		line = strings.TrimSpace(line)
 		// The device line goes first: it starts with a parenthesis too.
 		if m := serviceDeviceLine.FindStringSubmatch(line); m != nil {
-			if len(services) != 0 {
+			if enabled {
 				services[len(services)-1].device = strings.TrimSpace(m[1])
 			}
 			continue
 		}
 		if m := serviceNameLine.FindStringSubmatch(line); m != nil {
-			services = append(services, service{name: m[2], disabled: m[1] == "*"})
+			enabled = m[1] != "*"
+			if enabled {
+				services = append(services, service{name: m[2]})
+			}
 		}
 	}
-	var enabled []service
-	for _, s := range services {
-		if !s.disabled {
-			enabled = append(enabled, s)
-		}
-	}
+	return services
+}
+
+// chooseService picks a service from the output of networksetup
+// -listnetworkserviceorder. It is the service of the device of the default
+// route, as the output of route -n get default names it. Without one, or when
+// the device belongs to no service, as the tunnel of a VPN does, it is the
+// first connected service in the order of preference of the system, or else
+// the first service.
+func chooseService(order, route string, connected func(device string) bool) (string, error) {
+	enabled := parseServices(order)
 	if len(enabled) == 0 {
-		return "", fmt.Errorf("unable to get network interface: no enabled network service")
+		return "", errNoService
 	}
 
 	device := ""

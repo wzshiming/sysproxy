@@ -8,6 +8,102 @@ import (
 	"github.com/wzshiming/sysproxy"
 )
 
+// setting is a proxy setting of the system whose value is a string.
+type setting struct {
+	name string
+	on   func(value string) error
+	off  func() error
+	get  func() (string, error)
+}
+
+var (
+	httpProxy  = setting{"HTTP", sysproxy.OnHTTP, sysproxy.OffHTTP, sysproxy.GetHTTP}
+	httpsProxy = setting{"HTTPS", sysproxy.OnHTTPS, sysproxy.OffHTTPS, sysproxy.GetHTTPS}
+	socksProxy = setting{"SOCKS", sysproxy.OnSOCKS, sysproxy.OffSOCKS, sysproxy.GetSOCKS}
+	ftpProxy   = setting{"FTP", sysproxy.OnFTP, sysproxy.OffFTP, sysproxy.GetFTP}
+	pac        = setting{"PAC", sysproxy.OnPAC, sysproxy.OffPAC, sysproxy.GetPAC}
+)
+
+// restore puts the setting back to what it is now once the test ends. A
+// setting the system does not support skips the test.
+func (s setting) restore(t *testing.T) {
+	t.Helper()
+	reset, err := s.get()
+	if errors.Is(err, sysproxy.ErrUnsupported) {
+		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if reset == "" {
+			s.off()
+		} else {
+			s.on(reset)
+		}
+	})
+}
+
+func (s setting) turnOn(t *testing.T, value string) {
+	t.Helper()
+	if err := s.on(value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s setting) turnOff(t *testing.T) {
+	t.Helper()
+	if err := s.off(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s setting) want(t *testing.T, want string) {
+	t.Helper()
+	got, err := s.get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("Get%s: want %q, got %q", s.name, want, got)
+	}
+}
+
+// testOnOff turns the setting on with value and off again.
+func testOnOff(t *testing.T, s setting, value string) {
+	s.restore(t)
+
+	s.turnOn(t, value)
+	s.want(t, value)
+
+	s.turnOff(t)
+	s.want(t, "")
+}
+
+// testWithHTTP checks that the proxy and the HTTP proxy are turned on and off
+// each by itself.
+func testWithHTTP(t *testing.T, s setting, address string) {
+	const httpAddress = "127.0.0.1:8080"
+	// First the one that may skip the test, before anything is to be put
+	// back.
+	s.restore(t)
+	httpProxy.restore(t)
+
+	s.turnOn(t, address)
+	httpProxy.turnOn(t, httpAddress)
+	s.want(t, address)
+	httpProxy.want(t, httpAddress)
+
+	httpProxy.turnOff(t)
+	s.want(t, address)
+	httpProxy.want(t, "")
+
+	httpProxy.turnOn(t, httpAddress)
+	s.turnOff(t)
+	s.want(t, "")
+	httpProxy.want(t, httpAddress)
+}
+
 func TestNoProxy(t *testing.T) {
 	reset, err := sysproxy.GetNoProxy()
 	if err != nil {
@@ -48,320 +144,29 @@ func TestNoProxy(t *testing.T) {
 }
 
 func TestPAC(t *testing.T) {
-	reset, err := sysproxy.GetPAC()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if reset == "" {
-			sysproxy.OffPAC()
-		} else {
-			sysproxy.OnPAC(reset)
-		}
-	})
-
-	pac := "http://127.0.0.1:1080"
-	err = sysproxy.OnPAC(pac)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := sysproxy.GetPAC()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(pac, got) {
-		t.Fatalf("want %q, got %q", pac, got)
-	}
-
-	err = sysproxy.OffPAC()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ori, err := sysproxy.GetPAC()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ori != "" {
-		t.Fatalf("want empty, got %q", ori)
-	}
+	testOnOff(t, pac, "http://127.0.0.1:1080")
 }
 
 func TestHTTP(t *testing.T) {
-	reset, err := sysproxy.GetHTTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if reset == "" {
-			sysproxy.OffHTTP()
-		} else {
-			sysproxy.OnHTTP(reset)
-		}
-	})
-
-	address := "127.0.0.1:1080"
-	err = sysproxy.OnHTTP(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := sysproxy.GetHTTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(address, got) {
-		t.Fatalf("want %q, got %q", address, got)
-	}
-
-	err = sysproxy.OffHTTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ori, err := sysproxy.GetHTTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ori != "" {
-		t.Fatalf("want empty, got %q", ori)
-	}
+	testOnOff(t, httpProxy, "127.0.0.1:1080")
 }
 
 func TestHTTPS(t *testing.T) {
-	reset, err := sysproxy.GetHTTPS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if reset == "" {
-			sysproxy.OffHTTPS()
-		} else {
-			sysproxy.OnHTTPS(reset)
-		}
-	})
-
-	address := "127.0.0.1:1080"
-	err = sysproxy.OnHTTPS(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := sysproxy.GetHTTPS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(address, got) {
-		t.Fatalf("want %q, got %q", address, got)
-	}
-
-	err = sysproxy.OffHTTPS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ori, err := sysproxy.GetHTTPS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ori != "" {
-		t.Fatalf("want empty, got %q", ori)
-	}
+	testOnOff(t, httpsProxy, "127.0.0.1:1080")
 }
 
 func TestSOCKS(t *testing.T) {
-	reset, err := sysproxy.GetSOCKS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if reset == "" {
-			sysproxy.OffSOCKS()
-		} else {
-			sysproxy.OnSOCKS(reset)
-		}
-	})
-
-	address := "127.0.0.1:1080"
-	err = sysproxy.OnSOCKS(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := sysproxy.GetSOCKS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(address, got) {
-		t.Fatalf("want %q, got %q", address, got)
-	}
-
-	err = sysproxy.OffSOCKS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ori, err := sysproxy.GetSOCKS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ori != "" {
-		t.Fatalf("want empty, got %q", ori)
-	}
+	testOnOff(t, socksProxy, "127.0.0.1:1080")
 }
 
-// The SOCKS proxy and the HTTP proxy are turned on and off each by itself.
 func TestSOCKSAndHTTP(t *testing.T) {
-	resetHTTP, err := sysproxy.GetHTTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	resetSOCKS, err := sysproxy.GetSOCKS()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if resetHTTP == "" {
-			sysproxy.OffHTTP()
-		} else {
-			sysproxy.OnHTTP(resetHTTP)
-		}
-		if resetSOCKS == "" {
-			sysproxy.OffSOCKS()
-		} else {
-			sysproxy.OnSOCKS(resetSOCKS)
-		}
-	})
-
-	want := func(name string, get func() (string, error), want string) {
-		t.Helper()
-		got, err := get()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got != want {
-			t.Fatalf("%s: want %q, got %q", name, want, got)
-		}
-	}
-
-	if err := sysproxy.OnSOCKS("127.0.0.1:1080"); err != nil {
-		t.Fatal(err)
-	}
-	if err := sysproxy.OnHTTP("127.0.0.1:8080"); err != nil {
-		t.Fatal(err)
-	}
-	want("GetSOCKS", sysproxy.GetSOCKS, "127.0.0.1:1080")
-	want("GetHTTP", sysproxy.GetHTTP, "127.0.0.1:8080")
-
-	if err := sysproxy.OffHTTP(); err != nil {
-		t.Fatal(err)
-	}
-	want("GetSOCKS", sysproxy.GetSOCKS, "127.0.0.1:1080")
-	want("GetHTTP", sysproxy.GetHTTP, "")
-
-	if err := sysproxy.OnHTTP("127.0.0.1:8080"); err != nil {
-		t.Fatal(err)
-	}
-	if err := sysproxy.OffSOCKS(); err != nil {
-		t.Fatal(err)
-	}
-	want("GetSOCKS", sysproxy.GetSOCKS, "")
-	want("GetHTTP", sysproxy.GetHTTP, "127.0.0.1:8080")
+	testWithHTTP(t, socksProxy, "127.0.0.1:1080")
 }
 
 func TestFTP(t *testing.T) {
-	reset, err := sysproxy.GetFTP()
-	if errors.Is(err, sysproxy.ErrUnsupported) {
-		t.Skip(err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if reset == "" {
-			sysproxy.OffFTP()
-		} else {
-			sysproxy.OnFTP(reset)
-		}
-	})
-
-	address := "127.0.0.1:2121"
-	err = sysproxy.OnFTP(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := sysproxy.GetFTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(address, got) {
-		t.Fatalf("want %q, got %q", address, got)
-	}
-
-	err = sysproxy.OffFTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ori, err := sysproxy.GetFTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ori != "" {
-		t.Fatalf("want empty, got %q", ori)
-	}
+	testOnOff(t, ftpProxy, "127.0.0.1:2121")
 }
 
-// The FTP proxy and the HTTP proxy are turned on and off each by itself.
 func TestFTPAndHTTP(t *testing.T) {
-	resetHTTP, err := sysproxy.GetHTTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	resetFTP, err := sysproxy.GetFTP()
-	if errors.Is(err, sysproxy.ErrUnsupported) {
-		t.Skip(err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if resetHTTP == "" {
-			sysproxy.OffHTTP()
-		} else {
-			sysproxy.OnHTTP(resetHTTP)
-		}
-		if resetFTP == "" {
-			sysproxy.OffFTP()
-		} else {
-			sysproxy.OnFTP(resetFTP)
-		}
-	})
-
-	want := func(name string, get func() (string, error), want string) {
-		t.Helper()
-		got, err := get()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got != want {
-			t.Fatalf("%s: want %q, got %q", name, want, got)
-		}
-	}
-
-	if err := sysproxy.OnFTP("127.0.0.1:2121"); err != nil {
-		t.Fatal(err)
-	}
-	if err := sysproxy.OnHTTP("127.0.0.1:8080"); err != nil {
-		t.Fatal(err)
-	}
-	want("GetFTP", sysproxy.GetFTP, "127.0.0.1:2121")
-	want("GetHTTP", sysproxy.GetHTTP, "127.0.0.1:8080")
-
-	if err := sysproxy.OffHTTP(); err != nil {
-		t.Fatal(err)
-	}
-	want("GetFTP", sysproxy.GetFTP, "127.0.0.1:2121")
-	want("GetHTTP", sysproxy.GetHTTP, "")
-
-	if err := sysproxy.OnHTTP("127.0.0.1:8080"); err != nil {
-		t.Fatal(err)
-	}
-	if err := sysproxy.OffFTP(); err != nil {
-		t.Fatal(err)
-	}
-	want("GetFTP", sysproxy.GetFTP, "")
-	want("GetHTTP", sysproxy.GetHTTP, "127.0.0.1:8080")
+	testWithHTTP(t, ftpProxy, "127.0.0.1:2121")
 }

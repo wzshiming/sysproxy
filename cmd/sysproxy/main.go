@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -13,290 +12,93 @@ import (
 
 var name = filepath.Base(os.Args[0])
 
-func init() {
-	if len(os.Args) < 2 {
-		printDefaults()
-	}
+// setting is a proxy setting of the system, with its value as the text of the
+// command line.
+type setting struct {
+	on  func(value string) error
+	off func() error
+	get func() (string, error)
+}
+
+var settings = map[string]setting{
+	"http":  {sysproxy.OnHTTP, sysproxy.OffHTTP, sysproxy.GetHTTP},
+	"https": {sysproxy.OnHTTPS, sysproxy.OffHTTPS, sysproxy.GetHTTPS},
+	"socks": {sysproxy.OnSOCKS, sysproxy.OffSOCKS, sysproxy.GetSOCKS},
+	"ftp":   {sysproxy.OnFTP, sysproxy.OffFTP, sysproxy.GetFTP},
+	"pac":   {sysproxy.OnPAC, sysproxy.OffPAC, sysproxy.GetPAC},
+	"no_proxy": {
+		on: func(value string) error {
+			return sysproxy.OnNoProxy(strings.Split(value, ","))
+		},
+		off: sysproxy.OffNoProxy,
+		get: func() (string, error) {
+			list, err := sysproxy.GetNoProxy()
+			return strings.Join(list, ","), err
+		},
+	},
 }
 
 func printDefaults() {
-	os.Stderr.WriteString(fmt.Sprintf(`System proxy settings.
+	fmt.Fprintf(os.Stderr, `System proxy settings.
 Usage: 
-	%s <scheme> <option> <proxy address>
-	%s http on 127.0.0.1:8080
-	%s http off
-	%s http get
-	%s https on 127.0.0.1:8080
-	%s https off
-	%s https get
-	%s socks on 127.0.0.1:1080
-	%s socks off
-	%s socks get
-	%s ftp on 127.0.0.1:8080
-	%s ftp off
-	%s ftp get
-	%s no_proxy on 127.0.0.1,[::]
-	%s no_proxy off
-	%s no_proxy get
-	%s pac on http://127.0.0.1:8080
-	%s pac off
-	%s pac get
-`, name, name, name, name, name, name, name, name, name, name, name, name, name, name, name, name, name, name, name))
-	flag.PrintDefaults()
+	%[1]s <scheme> <option> <proxy address>
+	%[1]s http on 127.0.0.1:8080
+	%[1]s http off
+	%[1]s http get
+	%[1]s https on 127.0.0.1:8080
+	%[1]s https off
+	%[1]s https get
+	%[1]s socks on 127.0.0.1:1080
+	%[1]s socks off
+	%[1]s socks get
+	%[1]s ftp on 127.0.0.1:8080
+	%[1]s ftp off
+	%[1]s ftp get
+	%[1]s no_proxy on 127.0.0.1,[::]
+	%[1]s no_proxy off
+	%[1]s no_proxy get
+	%[1]s pac on http://127.0.0.1:8080
+	%[1]s pac off
+	%[1]s pac get
+`, name)
 	os.Exit(1)
 }
 
 func main() {
 	args := os.Args[1:]
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "http":
-		handleHTTP(args[1:])
-	case "https":
-		handleHTTPS(args[1:])
-	case "socks":
-		handleSOCKS(args[1:])
-	case "ftp":
-		handleFTP(args[1:])
-	case "pac":
-		handlePAC(args[1:])
-	case "no_proxy":
-		handleNoProxy(args[1:])
-	}
-}
-
-func handleHTTP(args []string) {
 	if len(args) == 0 {
 		printDefaults()
-		return
 	}
-
-	switch args[0] {
-	default:
+	s, ok := settings[args[0]]
+	if !ok {
 		log.Printf("unsupport %q", args[0])
 		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnHTTP(args[1])
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffHTTP()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetHTTP()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(out)
 	}
-}
-
-func handleHTTPS(args []string) {
-	if len(args) == 0 {
+	if len(args) == 1 {
 		printDefaults()
-		return
 	}
 
-	switch args[0] {
+	var err error
+	switch args[1] {
 	default:
-		log.Printf("unsupport %q", args[0])
+		log.Printf("unsupport %q", args[1])
 		printDefaults()
 	case "on":
-		if len(args) == 1 {
+		if len(args) == 2 {
 			printDefaults()
-			return
 		}
-		err := sysproxy.OnHTTPS(args[1])
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
+		err = s.on(args[2])
 	case "off":
-		err := sysproxy.OffHTTPS()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
+		err = s.off()
 	case "get":
-		out, err := sysproxy.GetHTTPS()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
+		var out string
+		out, err = s.get()
+		if err == nil {
+			fmt.Println(out)
 		}
-		fmt.Println(out)
 	}
-}
-
-func handleSOCKS(args []string) {
-	if len(args) == 0 {
+	if err != nil {
+		log.Println(err)
 		printDefaults()
-		return
-	}
-
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnSOCKS(args[1])
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffSOCKS()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetSOCKS()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(out)
-	}
-}
-
-func handleFTP(args []string) {
-	if len(args) == 0 {
-		printDefaults()
-		return
-	}
-
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnFTP(args[1])
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffFTP()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetFTP()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(out)
-	}
-}
-
-func handleNoProxy(args []string) {
-	if len(args) == 0 {
-		printDefaults()
-		return
-	}
-
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnNoProxy(strings.Split(args[1], ","))
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffNoProxy()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetNoProxy()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(strings.Join(out, ","))
-	}
-}
-
-func handlePAC(args []string) {
-	if len(args) == 0 {
-		printDefaults()
-		return
-	}
-
-	switch args[0] {
-	default:
-		log.Printf("unsupport %q", args[0])
-		printDefaults()
-	case "on":
-		if len(args) == 1 {
-			printDefaults()
-			return
-		}
-		err := sysproxy.OnPAC(args[1])
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "off":
-		err := sysproxy.OffPAC()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-	case "get":
-		out, err := sysproxy.GetPAC()
-		if err != nil {
-			log.Println(err)
-			printDefaults()
-			return
-		}
-		fmt.Println(out)
 	}
 }

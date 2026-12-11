@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/wzshiming/sysproxy"
 )
 
 // enabledServices lists the enabled network services, straight from
@@ -42,24 +40,12 @@ func webProxy(t *testing.T, service string) string {
 // The proxy is set on every enabled network service, so that it holds
 // whichever network the machine is on.
 func TestAllServices(t *testing.T) {
-	reset, err := sysproxy.GetHTTP()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if reset == "" {
-			sysproxy.OffHTTP()
-		} else {
-			sysproxy.OnHTTP(reset)
-		}
-	})
+	httpProxy.restore(t)
 
 	services := enabledServices(t)
 	t.Logf("enabled network services: %q", services)
 
-	if err := sysproxy.OnHTTP("127.0.0.1:8080"); err != nil {
-		t.Fatal(err)
-	}
+	httpProxy.turnOn(t, "127.0.0.1:8080")
 	for _, s := range services {
 		out := webProxy(t, s)
 		if !strings.Contains(out, "Enabled: Yes") || !strings.Contains(out, "Server: 127.0.0.1") || !strings.Contains(out, "Port: 8080") {
@@ -67,9 +53,7 @@ func TestAllServices(t *testing.T) {
 		}
 	}
 
-	if err := sysproxy.OffHTTP(); err != nil {
-		t.Fatal(err)
-	}
+	httpProxy.turnOff(t)
 	for _, s := range services {
 		if out := webProxy(t, s); !strings.Contains(out, "Enabled: No") {
 			t.Errorf("%s after OffHTTP:\n%s", s, out)

@@ -12,12 +12,16 @@ const (
 	scheme = "org.gnome.system.proxy"
 )
 
+// protocols are the kinds of proxy of manual mode, each with a schema of its
+// own under scheme.
+var protocols = []string{protocolHTTP, protocolHTTPS, protocolSOCKS, protocolFTP}
+
 func OnNoProxy(list []string) error {
 	return set("", "ignore-hosts", formatStrings(list))
 }
 
 func OffNoProxy() error {
-	return set("", "ignore-hosts", "[]")
+	return OnNoProxy(nil)
 }
 
 func GetNoProxy() ([]string, error) {
@@ -144,48 +148,39 @@ func scanString(s string) (value, rest string, err error) {
 	return "", "", fmt.Errorf("unfinished string literal %q", s)
 }
 
-func OnHTTPS(address string) error {
+func onProxy(protocol, address string) error {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
 	}
-	err = set("https", "host", host)
+	err = set(protocol, "host", host)
 	if err != nil {
 		return err
 	}
-	err = set("https", "port", port)
+	err = set(protocol, "port", port)
 	if err != nil {
 		return err
 	}
-	err = setManualMode("http", "socks", "ftp")
-	if err != nil {
-		return err
-	}
-	return nil
+	return setManualMode(protocol)
 }
 
-func OffHTTPS() error {
-	err := reset("https", "host")
-	if err != nil {
-		return err
-	}
-	err = reset("https", "port")
+func offProxy(protocol string) error {
+	err := resetProxy(protocol)
 	if err != nil {
 		return err
 	}
 	return leaveManualMode()
 }
 
-func GetHTTPS() (string, error) {
+func getProxy(protocol string) (string, error) {
 	mode, err := get("", "mode")
 	if err != nil {
 		return "", err
 	}
-	mode = strings.Trim(mode, "'")
 	if mode != "manual" {
 		return "", nil
 	}
-	host, err := get("https", "host")
+	host, err := get(protocol, "host")
 	if err != nil {
 		return "", err
 	}
@@ -194,38 +189,27 @@ func GetHTTPS() (string, error) {
 	if host == "" {
 		return "", nil
 	}
-	port, err := get("https", "port")
+	port, err := get(protocol, "port")
 	if err != nil {
 		return "", err
 	}
 	return net.JoinHostPort(host, port), nil
 }
 
-func OnHTTP(address string) error {
-	host, port, err := net.SplitHostPort(address)
+// resetProxy forgets the host and the port of a kind of proxy.
+func resetProxy(protocol string) error {
+	err := reset(protocol, "host")
 	if err != nil {
 		return err
 	}
-	err = set("http", "host", host)
-	if err != nil {
-		return err
-	}
-	err = set("http", "port", port)
-	if err != nil {
-		return err
-	}
-	err = setManualMode("https", "socks", "ftp")
-	if err != nil {
-		return err
-	}
-	return nil
+	return reset(protocol, "port")
 }
 
 // setManualMode turns manual mode on. The desktop keeps the hosts of a
 // configuration that was switched off, and manual mode brings every stored
 // host into effect, so coming from another mode it first forgets the hosts of
-// the other kinds of proxy.
-func setManualMode(others ...string) error {
+// the kinds of proxy other than keep.
+func setManualMode(keep string) error {
 	mode, err := get("", "mode")
 	if err != nil {
 		return err
@@ -233,29 +217,16 @@ func setManualMode(others ...string) error {
 	if mode == "manual" {
 		return nil
 	}
-	for _, other := range others {
-		err = reset(other, "host")
-		if err != nil {
-			return err
+	for _, other := range protocols {
+		if other == keep {
+			continue
 		}
-		err = reset(other, "port")
+		err = resetProxy(other)
 		if err != nil {
 			return err
 		}
 	}
 	return set("", "mode", "manual")
-}
-
-func OffHTTP() error {
-	err := reset("http", "host")
-	if err != nil {
-		return err
-	}
-	err = reset("http", "port")
-	if err != nil {
-		return err
-	}
-	return leaveManualMode()
 }
 
 // leaveManualMode turns manual mode off once none of the HTTP, HTTPS, SOCKS
@@ -268,8 +239,8 @@ func leaveManualMode() error {
 	if mode != "manual" {
 		return nil
 	}
-	for _, sub := range []string{"http", "https", "socks", "ftp"} {
-		host, err := get(sub, "host")
+	for _, protocol := range protocols {
+		host, err := get(protocol, "host")
 		if err != nil {
 			return err
 		}
@@ -280,152 +251,12 @@ func leaveManualMode() error {
 	return reset("", "mode")
 }
 
-func GetHTTP() (string, error) {
-	mode, err := get("", "mode")
-	if err != nil {
-		return "", err
-	}
-	if mode != "manual" {
-		return "", nil
-	}
-	host, err := get("http", "host")
-	if err != nil {
-		return "", err
-	}
-	// In manual mode a proxy without a host is not in effect; its port
-	// still holds the default of the schema.
-	if host == "" {
-		return "", nil
-	}
-	port, err := get("http", "port")
-	if err != nil {
-		return "", err
-	}
-	return net.JoinHostPort(host, port), nil
-}
-
-func OnSOCKS(address string) error {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	err = set("socks", "host", host)
-	if err != nil {
-		return err
-	}
-	err = set("socks", "port", port)
-	if err != nil {
-		return err
-	}
-	err = setManualMode("http", "https", "ftp")
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func OffSOCKS() error {
-	err := reset("socks", "host")
-	if err != nil {
-		return err
-	}
-	err = reset("socks", "port")
-	if err != nil {
-		return err
-	}
-	return leaveManualMode()
-}
-
-func GetSOCKS() (string, error) {
-	mode, err := get("", "mode")
-	if err != nil {
-		return "", err
-	}
-	if mode != "manual" {
-		return "", nil
-	}
-	host, err := get("socks", "host")
-	if err != nil {
-		return "", err
-	}
-	// In manual mode a proxy without a host is not in effect; its port
-	// still holds the default of the schema.
-	if host == "" {
-		return "", nil
-	}
-	port, err := get("socks", "port")
-	if err != nil {
-		return "", err
-	}
-	return net.JoinHostPort(host, port), nil
-}
-
-func OnFTP(address string) error {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	err = set("ftp", "host", host)
-	if err != nil {
-		return err
-	}
-	err = set("ftp", "port", port)
-	if err != nil {
-		return err
-	}
-	err = setManualMode("http", "https", "socks")
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func OffFTP() error {
-	err := reset("ftp", "host")
-	if err != nil {
-		return err
-	}
-	err = reset("ftp", "port")
-	if err != nil {
-		return err
-	}
-	return leaveManualMode()
-}
-
-func GetFTP() (string, error) {
-	mode, err := get("", "mode")
-	if err != nil {
-		return "", err
-	}
-	if mode != "manual" {
-		return "", nil
-	}
-	host, err := get("ftp", "host")
-	if err != nil {
-		return "", err
-	}
-	// In manual mode a proxy without a host is not in effect; its port
-	// still holds the default of the schema.
-	if host == "" {
-		return "", nil
-	}
-	port, err := get("ftp", "port")
-	if err != nil {
-		return "", err
-	}
-	return net.JoinHostPort(host, port), nil
-}
-
 func OnPAC(pac string) error {
 	err := set("", "autoconfig-url", pac)
 	if err != nil {
 		return err
 	}
-	err = set("", "mode", "auto")
-	if err != nil {
-		return err
-	}
-	return nil
+	return set("", "mode", "auto")
 }
 
 func OffPAC() error {
@@ -440,11 +271,7 @@ func OffPAC() error {
 			return err
 		}
 	}
-	err = reset("", "autoconfig-url")
-	if err != nil {
-		return err
-	}
-	return nil
+	return reset("", "autoconfig-url")
 }
 
 func GetPAC() (string, error) {
@@ -452,44 +279,35 @@ func GetPAC() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	mode = strings.Trim(mode, "'")
 	if mode != "auto" {
-		return "", err
+		return "", nil
 	}
-	pac, err := get("", "autoconfig-url")
-	if err != nil {
-		return "", err
+	return get("", "autoconfig-url")
+}
+
+// schema returns the name of the schema of sub, or of the proxy settings as
+// a whole when sub is empty.
+func schema(sub string) string {
+	if sub == "" {
+		return scheme
 	}
-	return pac, nil
+	return scheme + "." + sub
 }
 
 func reset(sub, key string) error {
-	scheme := scheme
-	if sub != "" {
-		scheme = scheme + "." + sub
-	}
-	_, err := command("gsettings", "reset", scheme, key)
+	_, err := command("gsettings", "reset", schema(sub), key)
 	return err
 }
 
 func get(sub, key string) (string, error) {
-	scheme := scheme
-	if sub != "" {
-		scheme = scheme + "." + sub
-	}
-	out, err := command("gsettings", "get", scheme, key)
+	out, err := command("gsettings", "get", schema(sub), key)
 	if err != nil {
 		return "", err
 	}
-	out = strings.Trim(out, "'")
-	return out, nil
+	return strings.Trim(out, "'"), nil
 }
 
 func set(sub, key string, val string) error {
-	scheme := scheme
-	if sub != "" {
-		scheme = scheme + "." + sub
-	}
-	_, err := command("gsettings", "set", scheme, key, val)
+	_, err := command("gsettings", "set", schema(sub), key, val)
 	return err
 }
