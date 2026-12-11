@@ -168,7 +168,7 @@ func OnSOCKS(address string) error {
 	if err != nil {
 		return err
 	}
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func OnSOCKS(address string) error {
 }
 
 func OffSOCKS() error {
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
