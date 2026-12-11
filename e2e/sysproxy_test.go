@@ -147,6 +147,12 @@ func TestPAC(t *testing.T) {
 	testOnOff(t, pac, "http://127.0.0.1:1080")
 }
 
+// The quotes in a URL are part of it; gsettings prints a string that holds
+// an apostrophe in double quotes.
+func TestPACQuotes(t *testing.T) {
+	testOnOff(t, pac, "http://127.0.0.1:1080/it's.pac")
+}
+
 func TestHTTP(t *testing.T) {
 	testOnOff(t, httpProxy, "127.0.0.1:1080")
 }

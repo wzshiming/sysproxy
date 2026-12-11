@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -161,5 +162,78 @@ esac
 	got, err := GetHTTP()
 	if err != nil || got != "" {
 		t.Fatalf("GetHTTP() = %q, %v", got, err)
+	}
+}
+
+func TestParseValue(t *testing.T) {
+	tests := []struct {
+		text, want string
+	}{
+		{`'manual'`, "manual"},
+		{`''`, ""},
+		{`8080`, "8080"},
+		{`'127.0.0.1'`, "127.0.0.1"},
+		// gsettings quotes a string that holds an apostrophe with ".
+		{`"http://127.0.0.1/it's.pac"`, "http://127.0.0.1/it's.pac"},
+		{`'http://127.0.0.1/it\'s "a".pac'`, `http://127.0.0.1/it's "a".pac`},
+		{`'http://127.0.0.1/a\\b.pac'`, `http://127.0.0.1/a\b.pac`},
+		// An apostrophe at an end of the value is part of it.
+		{`"'a'"`, "'a'"},
+	}
+	for _, test := range tests {
+		got, err := parseValue(test.text)
+		if err != nil {
+			t.Errorf("parseValue(%q): %v", test.text, err)
+			continue
+		}
+		if got != test.want {
+			t.Errorf("parseValue(%q) = %q, want %q", test.text, got, test.want)
+		}
+		// What is written reads back the same.
+		if !strings.HasPrefix(test.text, "'") && !strings.HasPrefix(test.text, `"`) {
+			continue
+		}
+		back, err := parseValue(formatString(got))
+		if err != nil || back != got {
+			t.Errorf("parseValue(%s) = %q, %v, want %q", formatString(got), back, err, got)
+		}
+	}
+
+	for _, text := range []string{`'a`, `'a' 'b'`, `'a'b`, `"a`, `'\uzzzz'`} {
+		if got, err := parseValue(text); err == nil {
+			t.Errorf("parseValue(%q) = %q, want an error", text, got)
+		}
+	}
+}
+
+// A string is written quoted, and read back as gsettings quotes it.
+func TestGnomeStrings(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "log")
+	setenv(t, "GSETTINGS_LOG", log)
+	fakeGsettings(t, `case "$1 $3" in
+"get mode") echo "'auto'" ;;
+"get autoconfig-url") echo "\"http://127.0.0.1/it's.pac\"" ;;
+set*) shift; echo "$*" >> "$GSETTINGS_LOG" ;;
+*) echo "unexpected $*" >&2; exit 1 ;;
+esac
+`)
+	const url = "http://127.0.0.1/it's.pac"
+	got, err := GetPAC()
+	if err != nil || got != url {
+		t.Fatalf("GetPAC() = %q, %v, want %q", got, err, url)
+	}
+
+	if err := OnPAC(url); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `org.gnome.system.proxy autoconfig-url 'http://127.0.0.1/it\'s.pac'
+org.gnome.system.proxy mode 'auto'
+`
+	if string(data) != want {
+		t.Fatalf("OnPAC ran gsettings set with:\n%swant:\n%s", data, want)
 	}
 }

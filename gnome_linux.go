@@ -24,7 +24,7 @@ func (g gnome) onProxy(protocol, address string) error {
 	if err != nil {
 		return err
 	}
-	err = g.set(protocol, "host", host)
+	err = g.setString(protocol, "host", host)
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func (g gnome) setManualMode(keep string) error {
 			return err
 		}
 	}
-	return g.set("", "mode", "manual")
+	return g.setString("", "mode", "manual")
 }
 
 // leaveManualMode turns manual mode off once none of the HTTP, HTTPS, SOCKS
@@ -135,11 +135,11 @@ func (g gnome) getNoProxy() ([]string, error) {
 }
 
 func (g gnome) onPAC(pac string) error {
-	err := g.set("", "autoconfig-url", pac)
+	err := g.setString("", "autoconfig-url", pac)
 	if err != nil {
 		return err
 	}
-	return g.set("", "mode", "auto")
+	return g.setString("", "mode", "auto")
 }
 
 func (g gnome) offPAC() error {
@@ -183,7 +183,7 @@ func (g gnome) onAutoDetect() error {
 	if err != nil {
 		return err
 	}
-	return g.set("", "mode", "auto")
+	return g.setString("", "mode", "auto")
 }
 
 func (g gnome) offAutoDetect() error {
@@ -217,25 +217,48 @@ func formatStrings(list []string) string {
 		if item == "" {
 			continue
 		}
-		var b strings.Builder
-		b.WriteByte('\'')
-		for _, r := range item {
-			switch r {
-			case '\'', '\\':
-				b.WriteByte('\\')
-				b.WriteRune(r)
-			case '\n':
-				b.WriteString(`\n`)
-			case '\t':
-				b.WriteString(`\t`)
-			default:
-				b.WriteRune(r)
-			}
-		}
-		b.WriteByte('\'')
-		quoted = append(quoted, b.String())
+		quoted = append(quoted, formatString(item))
 	}
 	return "[" + strings.Join(quoted, ", ") + "]"
+}
+
+// formatString returns s as a GVariant string literal.
+func formatString(s string) string {
+	var b strings.Builder
+	b.WriteByte('\'')
+	for _, r := range s {
+		switch r {
+		case '\'', '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('\'')
+	return b.String()
+}
+
+// parseValue reads a value as gsettings prints it. A string is quoted, with
+// ' or, when it holds an apostrophe, with ", and uses backslash escapes; the
+// value of another type, such as the number of a port, is returned as it is.
+func parseValue(s string) (string, error) {
+	text := strings.TrimSpace(s)
+	if text == "" || (text[0] != '\'' && text[0] != '"') {
+		return text, nil
+	}
+	value, rest, err := scanString(text)
+	if err != nil {
+		return "", fmt.Errorf("unexpected value from gsettings: %q: %w", s, err)
+	}
+	if strings.TrimSpace(rest) != "" {
+		return "", fmt.Errorf("unexpected value from gsettings: %q", s)
+	}
+	return value, nil
 }
 
 // parseStrings reads a GVariant array of strings, as gsettings prints it:
@@ -339,17 +362,25 @@ func (g gnome) reset(sub, key string) error {
 	return err
 }
 
+// get returns the value of a key: what a string holds, or the text of a
+// value of another type, such as the number of a port.
 func (g gnome) get(sub, key string) (string, error) {
 	out, err := gsettings("get", schema(sub), key)
 	if err != nil {
 		return "", err
 	}
-	return strings.Trim(out, "'"), nil
+	return parseValue(out)
 }
 
+// set gives a key the value val, in the text format of GVariant.
 func (g gnome) set(sub, key string, val string) error {
 	_, err := gsettings("set", schema(sub), key, val)
 	return err
+}
+
+// setString gives a key of type string the value val.
+func (g gnome) setString(sub, key string, val string) error {
+	return g.set(sub, key, formatString(val))
 }
 
 // gsettings runs gsettings. When it fails because gsettings is not
