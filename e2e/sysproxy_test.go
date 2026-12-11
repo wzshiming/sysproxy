@@ -1,29 +1,31 @@
-package sysproxy
+package e2e
 
 import (
 	"reflect"
 	"testing"
+
+	"github.com/wzshiming/sysproxy"
 )
 
 func TestNoProxy(t *testing.T) {
-	reset, err := GetNoProxy()
+	reset, err := sysproxy.GetNoProxy()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if len(reset) == 0 {
-			OffNoProxy()
+			sysproxy.OffNoProxy()
 		} else {
-			OnNoProxy(reset)
+			sysproxy.OnNoProxy(reset)
 		}
 	})
 
 	list := []string{"a", "b", "c"}
-	err = OnNoProxy(list)
+	err = sysproxy.OnNoProxy(list)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := GetNoProxy()
+	got, err := sysproxy.GetNoProxy()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,11 +33,11 @@ func TestNoProxy(t *testing.T) {
 		t.Fatalf("want %q, got %q", list, got)
 	}
 
-	err = OffNoProxy()
+	err = sysproxy.OffNoProxy()
 	if err != nil {
 		t.Fatal(err)
 	}
-	empty, err := GetNoProxy()
+	empty, err := sysproxy.GetNoProxy()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,24 +47,24 @@ func TestNoProxy(t *testing.T) {
 }
 
 func TestPAC(t *testing.T) {
-	reset, err := GetPAC()
+	reset, err := sysproxy.GetPAC()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if reset == "" {
-			OffPAC()
+			sysproxy.OffPAC()
 		} else {
-			OnPAC(reset)
+			sysproxy.OnPAC(reset)
 		}
 	})
 
 	pac := "http://127.0.0.1:1080"
-	err = OnPAC(pac)
+	err = sysproxy.OnPAC(pac)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := GetPAC()
+	got, err := sysproxy.GetPAC()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,11 +72,11 @@ func TestPAC(t *testing.T) {
 		t.Fatalf("want %q, got %q", pac, got)
 	}
 
-	err = OffPAC()
+	err = sysproxy.OffPAC()
 	if err != nil {
 		t.Fatal(err)
 	}
-	ori, err := GetPAC()
+	ori, err := sysproxy.GetPAC()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,24 +86,24 @@ func TestPAC(t *testing.T) {
 }
 
 func TestHTTP(t *testing.T) {
-	reset, err := GetHTTP()
+	reset, err := sysproxy.GetHTTP()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if reset == "" {
-			OffHTTP()
+			sysproxy.OffHTTP()
 		} else {
-			OnHTTP(reset)
+			sysproxy.OnHTTP(reset)
 		}
 	})
 
 	address := "127.0.0.1:1080"
-	err = OnHTTP(address)
+	err = sysproxy.OnHTTP(address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := GetHTTP()
+	got, err := sysproxy.GetHTTP()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,11 +111,11 @@ func TestHTTP(t *testing.T) {
 		t.Fatalf("want %q, got %q", address, got)
 	}
 
-	err = OffHTTP()
+	err = sysproxy.OffHTTP()
 	if err != nil {
 		t.Fatal(err)
 	}
-	ori, err := GetHTTP()
+	ori, err := sysproxy.GetHTTP()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,24 +125,24 @@ func TestHTTP(t *testing.T) {
 }
 
 func TestHTTPS(t *testing.T) {
-	reset, err := GetHTTPS()
+	reset, err := sysproxy.GetHTTPS()
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		if reset == "" {
-			OffHTTPS()
+			sysproxy.OffHTTPS()
 		} else {
-			OnHTTPS(reset)
+			sysproxy.OnHTTPS(reset)
 		}
 	})
 
 	address := "127.0.0.1:1080"
-	err = OnHTTPS(address)
+	err = sysproxy.OnHTTPS(address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := GetHTTPS()
+	got, err := sysproxy.GetHTTPS()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,11 +150,11 @@ func TestHTTPS(t *testing.T) {
 		t.Fatalf("want %q, got %q", address, got)
 	}
 
-	err = OffHTTPS()
+	err = sysproxy.OffHTTPS()
 	if err != nil {
 		t.Fatal(err)
 	}
-	ori, err := GetHTTPS()
+	ori, err := sysproxy.GetHTTPS()
 	if err != nil {
 		t.Fatal(err)
 	}

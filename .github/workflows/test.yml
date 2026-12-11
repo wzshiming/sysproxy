@@ -1,0 +1,81 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  unit:
+    name: Unit (${{ matrix.os }}, Go ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The version go.mod asks for, and the current one.
+        go: ["1.16", stable]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: Format
+        # On Windows the files are checked out with CRLF line endings.
+        if: runner.os == 'Linux' && matrix.go == 'stable'
+        run: |
+          unformatted=$(gofmt -l .)
+          test -z "$unformatted" || { echo "$unformatted"; exit 1; }
+      - name: Vet
+        # Once for every system the code builds for; e2e is a module of its
+        # own, so it is vetted by itself.
+        if: runner.os == 'Linux'
+        run: |
+          for os in linux darwin windows freebsd; do
+            GOOS=$os go vet ./...
+            (cd e2e && GOOS=$os go vet ./...)
+          done
+      - name: Test
+        # The race detector of Go 1.16 is left out where it is not dependable:
+        # on Apple silicon and with the current C compilers of Windows.
+        run: go test ${{ (matrix.go == 'stable' || runner.os == 'Linux') && '-race' || '' }} ./...
+
+  # The tests that change the proxy settings of the machine, against the real
+  # tool of each system.
+  e2e:
+    name: E2E (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - name: Install GSettings
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus dconf-gsettings-backend dconf-service gsettings-desktop-schemas
+      - name: Test
+        if: runner.os == 'Linux'
+        # gsettings stores nothing without a session bus.
+        run: dbus-run-session -- go test -v -count=1 ./...
+      - name: Test
+        if: runner.os != 'Linux'
+        run: go test -v -count=1 ./...
