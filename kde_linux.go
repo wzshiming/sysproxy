@@ -4,6 +4,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -18,7 +19,7 @@ type kde struct {
 // kdeDesktop returns the proxy settings of KDE when the desktop is KDE Plasma
 // and its tools are installed. Otherwise the settings of GNOME are used.
 func kdeDesktop() (kde, bool) {
-	if !isKDE(os.Getenv("XDG_CURRENT_DESKTOP")) {
+	if !inKDE() {
 		return kde{}, false
 	}
 	for _, version := range []string{"6", "5"} {
@@ -32,6 +33,21 @@ func kdeDesktop() (kde, bool) {
 		return kde{read: read, write: write}, true
 	}
 	return kde{}, false
+}
+
+// inKDE reports whether the desktop is KDE Plasma. XDG_CURRENT_DESKTOP says
+// so when it is set. Where it is not, as in some services, terminals and
+// sessions started by hand, the variables KDE sets in its sessions and the
+// name of the session tell.
+func inKDE() bool {
+	if desktops := os.Getenv("XDG_CURRENT_DESKTOP"); desktops != "" {
+		return isKDE(desktops)
+	}
+	if os.Getenv("KDE_FULL_SESSION") == "true" || os.Getenv("KDE_SESSION_VERSION") != "" {
+		return true
+	}
+	session := strings.ToLower(filepath.Base(os.Getenv("DESKTOP_SESSION")))
+	return strings.HasPrefix(session, "plasma") || strings.HasPrefix(session, "kde")
 }
 
 // isKDE reports whether XDG_CURRENT_DESKTOP, a list separated by colons,

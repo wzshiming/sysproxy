@@ -96,6 +96,7 @@ func fakeGsettings(t *testing.T, script string) {
 	// Only the directory, so that a gsettings of the machine is not found.
 	// The fake one needs nothing but the builtins of the shell.
 	os.Setenv("PATH", dir)
+	setenv(t, "GSETTINGS_BACKEND", "")
 }
 
 func TestUnsupported(t *testing.T) {
@@ -148,6 +149,58 @@ echo "something else" >&2; exit 1
 			}
 			if err := OnHTTP("127.0.0.1:8080"); errors.Is(err, ErrUnsupported) != test.unsupported {
 				t.Errorf("OnHTTP: %v", err)
+			}
+		})
+	}
+}
+
+// TestNotKept checks the failures of gsettings that do not change its exit
+// status: it ran, but what it was told is lost.
+func TestNotKept(t *testing.T) {
+	tests := []struct {
+		name        string
+		backend     string
+		stderr      string
+		unsupported bool
+		message     string
+	}{
+		{
+			name:        "memory backend chosen",
+			backend:     "memory",
+			unsupported: true,
+			message:     "memory backend",
+		},
+		{
+			name:        "memory backend for want of another",
+			stderr:      "GLib-GIO-Message: 19:22:50.484: Using the 'memory' GSettings backend.  Your settings will not be saved or shared with other applications.",
+			unsupported: true,
+			message:     "memory backend",
+		},
+		{
+			name:    "dconf without a session bus",
+			stderr:  "(process:960): dconf-WARNING **: 19:22:50.484: failed to commit changes to dconf: Cannot autolaunch D-Bus without X11 $DISPLAY",
+			message: "DBUS_SESSION_BUS_ADDRESS",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// gsettings reads 'none' and writes without complaint, but
+			// for test.stderr.
+			fakeGsettings(t, `if [ "$1" = get ]; then echo "'none'"; exit 0; fi
+printf '%s\n' "$GSETTINGS_STDERR" >&2
+exit 0
+`)
+			setenv(t, "GSETTINGS_STDERR", test.stderr)
+			setenv(t, "GSETTINGS_BACKEND", test.backend)
+			err := OnHTTP("127.0.0.1:8080")
+			if err == nil {
+				t.Fatal("OnHTTP did not fail")
+			}
+			if got := errors.Is(err, ErrUnsupported); got != test.unsupported {
+				t.Errorf("errors.Is(%v, ErrUnsupported) = %v, want %v", err, got, test.unsupported)
+			}
+			if !strings.Contains(err.Error(), test.message) {
+				t.Errorf("OnHTTP failed with %v, want it to say %q", err, test.message)
 			}
 		})
 	}

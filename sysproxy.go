@@ -13,7 +13,14 @@ import (
 // ErrUnsupported is returned by every function on an operating system this
 // package does not support, and on one where the setting cannot be changed:
 // on Linux outside KDE Plasma without gsettings or the proxy settings of
-// GNOME, and for the FTP proxy on macOS. Test for it with errors.Is.
+// GNOME, or with the memory backend of gsettings, which keeps nothing, and
+// for the FTP proxy on macOS. Test for it with errors.Is.
+//
+// On Linux the settings of GNOME are changed through dconf, which needs the
+// session bus of the user: a program run outside the desktop session, such as
+// a system service or one under sudo, fails without DBUS_SESSION_BUS_ADDRESS.
+// KDE Plasma is told by XDG_CURRENT_DESKTOP, or where that is not set by
+// KDE_FULL_SESSION, KDE_SESSION_VERSION or DESKTOP_SESSION.
 var ErrUnsupported = errors.New("sysproxy: unsupported operating system")
 
 // CommandTimeout is how long a tool of the system, such as gsettings,
