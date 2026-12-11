@@ -51,6 +51,18 @@ func GetSOCKS() (string, error) {
 	return "", ErrUnsupported
 }
 
+func OnFTP(address string) error {
+	return ErrUnsupported
+}
+
+func OffFTP() error {
+	return ErrUnsupported
+}
+
+func GetFTP() (string, error) {
+	return "", ErrUnsupported
+}
+
 func OnPAC(pac string) error {
 	return ErrUnsupported
 }

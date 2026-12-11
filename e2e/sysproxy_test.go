@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -258,5 +259,109 @@ func TestSOCKSAndHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("GetSOCKS", sysproxy.GetSOCKS, "")
+	want("GetHTTP", sysproxy.GetHTTP, "127.0.0.1:8080")
+}
+
+func TestFTP(t *testing.T) {
+	reset, err := sysproxy.GetFTP()
+	if errors.Is(err, sysproxy.ErrUnsupported) {
+		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if reset == "" {
+			sysproxy.OffFTP()
+		} else {
+			sysproxy.OnFTP(reset)
+		}
+	})
+
+	address := "127.0.0.1:2121"
+	err = sysproxy.OnFTP(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := sysproxy.GetFTP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(address, got) {
+		t.Fatalf("want %q, got %q", address, got)
+	}
+
+	err = sysproxy.OffFTP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ori, err := sysproxy.GetFTP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ori != "" {
+		t.Fatalf("want empty, got %q", ori)
+	}
+}
+
+// The FTP proxy and the HTTP proxy are turned on and off each by itself.
+func TestFTPAndHTTP(t *testing.T) {
+	resetHTTP, err := sysproxy.GetHTTP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resetFTP, err := sysproxy.GetFTP()
+	if errors.Is(err, sysproxy.ErrUnsupported) {
+		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if resetHTTP == "" {
+			sysproxy.OffHTTP()
+		} else {
+			sysproxy.OnHTTP(resetHTTP)
+		}
+		if resetFTP == "" {
+			sysproxy.OffFTP()
+		} else {
+			sysproxy.OnFTP(resetFTP)
+		}
+	})
+
+	want := func(name string, get func() (string, error), want string) {
+		t.Helper()
+		got, err := get()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("%s: want %q, got %q", name, want, got)
+		}
+	}
+
+	if err := sysproxy.OnFTP("127.0.0.1:2121"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sysproxy.OnHTTP("127.0.0.1:8080"); err != nil {
+		t.Fatal(err)
+	}
+	want("GetFTP", sysproxy.GetFTP, "127.0.0.1:2121")
+	want("GetHTTP", sysproxy.GetHTTP, "127.0.0.1:8080")
+
+	if err := sysproxy.OffHTTP(); err != nil {
+		t.Fatal(err)
+	}
+	want("GetFTP", sysproxy.GetFTP, "127.0.0.1:2121")
+	want("GetHTTP", sysproxy.GetHTTP, "")
+
+	if err := sysproxy.OnHTTP("127.0.0.1:8080"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sysproxy.OffFTP(); err != nil {
+		t.Fatal(err)
+	}
+	want("GetFTP", sysproxy.GetFTP, "")
 	want("GetHTTP", sysproxy.GetHTTP, "127.0.0.1:8080")
 }

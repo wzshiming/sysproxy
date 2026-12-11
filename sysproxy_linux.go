@@ -157,7 +157,7 @@ func OnHTTPS(address string) error {
 	if err != nil {
 		return err
 	}
-	err = setManualMode("http", "socks")
+	err = setManualMode("http", "socks", "ftp")
 	if err != nil {
 		return err
 	}
@@ -214,7 +214,7 @@ func OnHTTP(address string) error {
 	if err != nil {
 		return err
 	}
-	err = setManualMode("https", "socks")
+	err = setManualMode("https", "socks", "ftp")
 	if err != nil {
 		return err
 	}
@@ -258,8 +258,8 @@ func OffHTTP() error {
 	return leaveManualMode()
 }
 
-// leaveManualMode turns manual mode off once none of the HTTP, HTTPS and
-// SOCKS proxies is left, so that turning one off leaves the others on.
+// leaveManualMode turns manual mode off once none of the HTTP, HTTPS, SOCKS
+// and FTP proxies is left, so that turning one off leaves the others on.
 func leaveManualMode() error {
 	mode, err := get("", "mode")
 	if err != nil {
@@ -268,7 +268,7 @@ func leaveManualMode() error {
 	if mode != "manual" {
 		return nil
 	}
-	for _, sub := range []string{"http", "https", "socks"} {
+	for _, sub := range []string{"http", "https", "socks", "ftp"} {
 		host, err := get(sub, "host")
 		if err != nil {
 			return err
@@ -317,7 +317,7 @@ func OnSOCKS(address string) error {
 	if err != nil {
 		return err
 	}
-	err = setManualMode("http", "https")
+	err = setManualMode("http", "https", "ftp")
 	if err != nil {
 		return err
 	}
@@ -360,6 +360,62 @@ func GetSOCKS() (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
+func OnFTP(address string) error {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	err = set("ftp", "host", host)
+	if err != nil {
+		return err
+	}
+	err = set("ftp", "port", port)
+	if err != nil {
+		return err
+	}
+	err = setManualMode("http", "https", "socks")
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func OffFTP() error {
+	err := reset("ftp", "host")
+	if err != nil {
+		return err
+	}
+	err = reset("ftp", "port")
+	if err != nil {
+		return err
+	}
+	return leaveManualMode()
+}
+
+func GetFTP() (string, error) {
+	mode, err := get("", "mode")
+	if err != nil {
+		return "", err
+	}
+	if mode != "manual" {
+		return "", nil
+	}
+	host, err := get("ftp", "host")
+	if err != nil {
+		return "", err
+	}
+	// In manual mode a proxy without a host is not in effect; its port
+	// still holds the default of the schema.
+	if host == "" {
+		return "", nil
+	}
+	port, err := get("ftp", "port")
+	if err != nil {
+		return "", err
+	}
+	return net.JoinHostPort(host, port), nil
+}
+
 func OnPAC(pac string) error {
 	err := set("", "autoconfig-url", pac)
 	if err != nil {
@@ -377,7 +433,7 @@ func OffPAC() error {
 	if err != nil {
 		return err
 	}
-	// A mode of 'manual' belongs to the HTTP, HTTPS and SOCKS proxies.
+	// A mode of 'manual' belongs to the HTTP, HTTPS, SOCKS and FTP proxies.
 	if mode == "auto" {
 		err = reset("", "mode")
 		if err != nil {
