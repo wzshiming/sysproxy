@@ -155,3 +155,25 @@ func TestEnabledServices(t *testing.T) {
 		t.Errorf("enabledServices(\"\") = %q, want none", got)
 	}
 }
+
+func TestParseAutoDiscovery(t *testing.T) {
+	tests := []struct {
+		out  string
+		want bool
+	}{
+		{"Auto Proxy Discovery: On", true},
+		{"Auto Proxy Discovery: Off", false},
+		{"Auto Proxy Discovery: On\n", true},
+	}
+	for _, test := range tests {
+		got, err := parseAutoDiscovery(test.out)
+		if err != nil || got != test.want {
+			t.Errorf("parseAutoDiscovery(%q) = %v, %v, want %v", test.out, got, err, test.want)
+		}
+	}
+	for _, out := range []string{"", "Auto Proxy Discovery", "Auto Proxy Discovery: Maybe"} {
+		if got, err := parseAutoDiscovery(out); err == nil {
+			t.Errorf("parseAutoDiscovery(%q) = %v, want an error", out, got)
+		}
+	}
+}

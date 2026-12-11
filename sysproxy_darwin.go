@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/textproto"
@@ -101,6 +102,42 @@ func GetPAC() (string, error) {
 		return "", err
 	}
 	return header.Get("URL"), nil
+}
+
+func onAutoDetect() error {
+	s, err := getNetworkServices()
+	if err != nil {
+		return err
+	}
+	return set("proxyautodiscovery", s, "on")
+}
+
+func offAutoDetect() error {
+	return turnOff("proxyautodiscovery")
+}
+
+func getAutoDetect() (bool, error) {
+	out, err := get("proxyautodiscovery")
+	if err != nil {
+		return false, err
+	}
+	return parseAutoDiscovery(out)
+}
+
+// parseAutoDiscovery reads the output of networksetup
+// -getproxyautodiscovery, "Auto Proxy Discovery: On" or "Off".
+func parseAutoDiscovery(out string) (bool, error) {
+	i := strings.LastIndex(out, ":")
+	if i < 0 {
+		return false, fmt.Errorf("unexpected output of networksetup: %q", out)
+	}
+	switch strings.TrimSpace(out[i+1:]) {
+	case "On":
+		return true, nil
+	case "Off":
+		return false, nil
+	}
+	return false, fmt.Errorf("unexpected output of networksetup: %q", out)
 }
 
 // turnOn gives the setting key its value on each of the network services,

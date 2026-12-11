@@ -75,3 +75,17 @@ func nonEmpty(list []string) []string {
 	}
 	return out
 }
+
+// OnAutoDetect turns on the automatic detection of the proxy, with which the
+// system looks for a proxy auto-config file on the network (WPAD).
+//
+// On Linux the desktop has one mode at a time, so turning it on puts the
+// HTTP, HTTPS, SOCKS and FTP proxies and the PAC out of effect, and turning
+// one of them on puts it out of effect. Elsewhere they are used together.
+func OnAutoDetect() error { return onAutoDetect() }
+
+// OffAutoDetect turns the automatic detection of the proxy off.
+func OffAutoDetect() error { return offAutoDetect() }
+
+// GetAutoDetect reports whether the automatic detection of the proxy is on.
+func GetAutoDetect() (bool, error) { return getAutoDetect() }

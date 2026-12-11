@@ -3,6 +3,8 @@ package sysproxy
 import (
 	"bufio"
 	"bytes"
+	"encoding/binary"
+	"encoding/hex"
 	"io"
 	"net"
 	"net/textproto"
@@ -154,6 +156,104 @@ func GetPAC() (string, error) {
 	// WinINet uses the PAC URL whenever it is set, whatever ProxyEnable
 	// says.
 	return m["AutoConfigURL"], nil
+}
+
+// connectionsPath holds the settings of each connection, in a binary form of
+// their own that the Internet Options dialog and the Settings app show. The
+// automatic detection is only there.
+const (
+	connectionsPath    = settingPath + `\Connections`
+	connectionSettings = "DefaultConnectionSettings"
+)
+
+// The flags of the connection settings, a DWORD at offset 8.
+const (
+	flagDirect     = 0x01
+	flagAutoDetect = 0x08
+)
+
+func onAutoDetect() error {
+	return setAutoDetect(true)
+}
+
+func offAutoDetect() error {
+	on, err := getAutoDetect()
+	if err != nil || !on {
+		return err
+	}
+	return setAutoDetect(false)
+}
+
+func getAutoDetect() (bool, error) {
+	blob, err := getConnectionSettings()
+	if err != nil {
+		return false, err
+	}
+	flags, ok := connectionFlags(blob)
+	return ok && flags&flagAutoDetect != 0, nil
+}
+
+func setAutoDetect(on bool) error {
+	blob, err := getConnectionSettings()
+	if err != nil {
+		return err
+	}
+	blob = withAutoDetect(blob, on)
+	_, err = command(`reg`, `add`, connectionsPath, `/v`, connectionSettings, `/t`, `REG_BINARY`, `/d`, strings.ToUpper(hex.EncodeToString(blob)), `/f`)
+	if err != nil {
+		return err
+	}
+	return reloadWinProxy()
+}
+
+// getConnectionSettings returns the connection settings, or nil when there
+// are none yet.
+func getConnectionSettings() ([]byte, error) {
+	out, err := command(`reg`, `query`, connectionsPath, `/v`, connectionSettings)
+	if err != nil {
+		// reg fails so when the key or the value is not there, as on an
+		// account that has never changed its settings, and its message
+		// is in the language of the system.
+		return nil, nil
+	}
+	m, err := getFrom(out, connectionsPath, connectionSettings)
+	if err != nil {
+		return nil, err
+	}
+	return hex.DecodeString(m[connectionSettings])
+}
+
+// connectionFlags returns the flags of the connection settings blob, and
+// whether it is long enough to have them.
+func connectionFlags(blob []byte) (uint32, bool) {
+	if len(blob) < 12 {
+		return 0, false
+	}
+	return binary.LittleEndian.Uint32(blob[8:12]), true
+}
+
+// withAutoDetect returns a copy of the connection settings blob with the
+// automatic detection on or off, and its counter of changes moved on. With
+// no blob, it makes one that has nothing else set.
+func withAutoDetect(blob []byte, on bool) []byte {
+	if len(blob) < 12 {
+		// The version, the counter, the flags, the lengths of the proxy,
+		// of the bypass list and of the PAC URL, and the zeros that
+		// follow them.
+		blob = make([]byte, 56)
+		binary.LittleEndian.PutUint32(blob[0:4], 0x46)
+		binary.LittleEndian.PutUint32(blob[8:12], flagDirect)
+	}
+	out := append([]byte(nil), blob...)
+	binary.LittleEndian.PutUint32(out[4:8], binary.LittleEndian.Uint32(out[4:8])+1)
+	flags := binary.LittleEndian.Uint32(out[8:12])
+	if on {
+		flags |= flagAutoDetect
+	} else {
+		flags &^= flagAutoDetect
+	}
+	binary.LittleEndian.PutUint32(out[8:12], flags)
+	return out
 }
 
 func set(key string, typ string, value string) error {

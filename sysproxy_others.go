@@ -38,3 +38,15 @@ func OffPAC() error {
 func GetPAC() (string, error) {
 	return "", ErrUnsupported
 }
+
+func onAutoDetect() error {
+	return ErrUnsupported
+}
+
+func offAutoDetect() error {
+	return ErrUnsupported
+}
+
+func getAutoDetect() (bool, error) {
+	return false, ErrUnsupported
+}
