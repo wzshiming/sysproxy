@@ -39,6 +39,18 @@ func GetHTTP() (string, error) {
 	return "", ErrUnsupported
 }
 
+func OnSOCKS(address string) error {
+	return ErrUnsupported
+}
+
+func OffSOCKS() error {
+	return ErrUnsupported
+}
+
+func GetSOCKS() (string, error) {
+	return "", ErrUnsupported
+}
+
 func OnPAC(pac string) error {
 	return ErrUnsupported
 }
