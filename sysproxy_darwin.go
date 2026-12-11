@@ -36,10 +36,15 @@ func GetNoProxy() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	m = strings.TrimSpace(m)
-	list := strings.Split(m, "\n")
-	if len(list) != 0 && list[len(list)-1] == "" {
-		list = list[:len(list)-1]
+	list := []string{}
+	// With no domain, networksetup prints a sentence that says so.
+	if strings.HasPrefix(m, "There aren") && strings.Contains(m, "bypass domains") {
+		return list, nil
+	}
+	for _, line := range strings.Split(m, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			list = append(list, line)
+		}
 	}
 	return list, nil
 }
