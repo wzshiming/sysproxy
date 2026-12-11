@@ -16,11 +16,19 @@ const (
 )
 
 func OnNoProxy(list []string) error {
-	return set("ProxyOverride", "REG_SZ", strings.Join(list, ";"))
+	err := set("ProxyOverride", "REG_SZ", strings.Join(list, ";"))
+	if err != nil {
+		return err
+	}
+	return reloadWinProxy()
 }
 
 func OffNoProxy() error {
-	return set("ProxyOverride", "REG_SZ", "")
+	err := set("ProxyOverride", "REG_SZ", "")
+	if err != nil {
+		return err
+	}
+	return reloadWinProxy()
 }
 
 func GetNoProxy() ([]string, error) {
@@ -142,7 +150,11 @@ func setAllProxy(m map[string]string) error {
 	if err != nil {
 		return err
 	}
-	return useProxy(len(list) != 0)
+	err = useProxy(len(list) != 0)
+	if err != nil {
+		return err
+	}
+	return reloadWinProxy()
 }
 
 func getAllProxy() (map[string]string, error) {
