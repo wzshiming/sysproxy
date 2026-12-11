@@ -104,6 +104,11 @@ func GetHTTPS() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// In manual mode a proxy without a host is not in effect; its port
+	// still holds the default of the schema.
+	if host == "" {
+		return "", nil
+	}
 	port, err := get("https", "port")
 	if err != nil {
 		return "", err
@@ -158,6 +163,11 @@ func GetHTTP() (string, error) {
 	host, err := get("http", "host")
 	if err != nil {
 		return "", err
+	}
+	// In manual mode a proxy without a host is not in effect; its port
+	// still holds the default of the schema.
+	if host == "" {
+		return "", nil
 	}
 	port, err := get("http", "port")
 	if err != nil {
