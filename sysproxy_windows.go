@@ -184,10 +184,6 @@ func OnPAC(pac string) error {
 	if err != nil {
 		return err
 	}
-	err = useProxy(false)
-	if err != nil {
-		return err
-	}
 	return reloadWinProxy()
 }
 
@@ -200,17 +196,13 @@ func OffPAC() error {
 }
 
 func GetPAC() (string, error) {
-	m, err := get("AutoConfigURL", "ProxyEnable")
+	m, err := get("AutoConfigURL")
 	if err != nil {
 		return "", err
 	}
-	autoConfigURL := m["AutoConfigURL"]
-	proxyEnable, _ := strconv.ParseInt(m["ProxyEnable"], 0, 0)
-
-	if autoConfigURL != "" && proxyEnable == 0 {
-		return autoConfigURL, nil
-	}
-	return "", nil
+	// WinINet uses the PAC URL whenever it is set, whatever ProxyEnable
+	// says.
+	return m["AutoConfigURL"], nil
 }
 
 func set(key string, typ string, value string) error {
