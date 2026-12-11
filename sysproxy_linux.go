@@ -14,11 +14,17 @@ const (
 	scheme = "org.gnome.system.proxy"
 )
 
+// On KDE Plasma the proxy settings are those of KDE, in kde_linux.go, and
+// elsewhere those of GNOME, which gsettings reads and writes.
+
 // protocols are the kinds of proxy of manual mode, each with a schema of its
 // own under scheme.
 var protocols = []string{protocolHTTP, protocolHTTPS, protocolSOCKS, protocolFTP}
 
 func OnNoProxy(list []string) error {
+	if k, ok := kdeDesktop(); ok {
+		return k.onNoProxy(list)
+	}
 	return set("", "ignore-hosts", formatStrings(list))
 }
 
@@ -27,6 +33,9 @@ func OffNoProxy() error {
 }
 
 func GetNoProxy() ([]string, error) {
+	if k, ok := kdeDesktop(); ok {
+		return k.getNoProxy()
+	}
 	data, err := get("", "ignore-hosts")
 	if err != nil {
 		return nil, err
@@ -151,6 +160,9 @@ func scanString(s string) (value, rest string, err error) {
 }
 
 func onProxy(protocol, address string) error {
+	if k, ok := kdeDesktop(); ok {
+		return k.onProxy(protocol, address)
+	}
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
@@ -167,6 +179,9 @@ func onProxy(protocol, address string) error {
 }
 
 func offProxy(protocol string) error {
+	if k, ok := kdeDesktop(); ok {
+		return k.offProxy(protocol)
+	}
 	err := resetProxy(protocol)
 	if err != nil {
 		return err
@@ -175,6 +190,9 @@ func offProxy(protocol string) error {
 }
 
 func getProxy(protocol string) (string, error) {
+	if k, ok := kdeDesktop(); ok {
+		return k.getProxy(protocol)
+	}
 	mode, err := get("", "mode")
 	if err != nil {
 		return "", err
@@ -254,6 +272,9 @@ func leaveManualMode() error {
 }
 
 func OnPAC(pac string) error {
+	if k, ok := kdeDesktop(); ok {
+		return k.onPAC(pac)
+	}
 	err := set("", "autoconfig-url", pac)
 	if err != nil {
 		return err
@@ -262,6 +283,9 @@ func OnPAC(pac string) error {
 }
 
 func OffPAC() error {
+	if k, ok := kdeDesktop(); ok {
+		return k.offPAC()
+	}
 	mode, err := get("", "mode")
 	if err != nil {
 		return err
@@ -284,6 +308,9 @@ func OffPAC() error {
 }
 
 func GetPAC() (string, error) {
+	if k, ok := kdeDesktop(); ok {
+		return k.getPAC()
+	}
 	mode, err := get("", "mode")
 	if err != nil {
 		return "", err
@@ -298,6 +325,9 @@ func GetPAC() (string, error) {
 // that is empty, looks for one on the network.
 
 func onAutoDetect() error {
+	if k, ok := kdeDesktop(); ok {
+		return k.onAutoDetect()
+	}
 	err := reset("", "autoconfig-url")
 	if err != nil {
 		return err
@@ -306,6 +336,9 @@ func onAutoDetect() error {
 }
 
 func offAutoDetect() error {
+	if k, ok := kdeDesktop(); ok {
+		return k.offAutoDetect()
+	}
 	on, err := getAutoDetect()
 	if err != nil || !on {
 		return err
@@ -314,6 +347,9 @@ func offAutoDetect() error {
 }
 
 func getAutoDetect() (bool, error) {
+	if k, ok := kdeDesktop(); ok {
+		return k.getAutoDetect()
+	}
 	mode, err := get("", "mode")
 	if err != nil {
 		return false, err

@@ -76,6 +76,17 @@ jobs:
         if: runner.os == 'Linux'
         # gsettings stores nothing without a session bus.
         run: dbus-run-session -- go test -v -count=1 ./...
+      - name: Install KConfig
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends libkf5config-bin
+      - name: Test KDE
+        if: runner.os == 'Linux'
+        # On KDE Plasma the settings of KDE are used.
+        env:
+          XDG_CURRENT_DESKTOP: KDE
+        run: |
+          dbus-run-session -- go test -v -count=1 ./...
+          grep -q '^\[Proxy Settings\]' ~/.config/kioslaverc
       - name: Test
         if: runner.os != 'Linux'
         run: go test -v -count=1 ./...

@@ -7,8 +7,8 @@ import (
 
 // ErrUnsupported is returned by every function on an operating system this
 // package does not support, and on one where the setting cannot be changed:
-// on Linux without gsettings or the proxy settings of GNOME, and for the FTP
-// proxy on macOS. Test for it with errors.Is.
+// on Linux outside KDE Plasma without gsettings or the proxy settings of
+// GNOME, and for the FTP proxy on macOS. Test for it with errors.Is.
 var ErrUnsupported = errors.New("sysproxy: unsupported operating system")
 
 // CommandTimeout is how long a tool of the system, such as gsettings,
