@@ -170,3 +170,43 @@ func TestFTP(t *testing.T) {
 func TestFTPAndHTTP(t *testing.T) {
 	testWithHTTP(t, ftpProxy, "127.0.0.1:2121")
 }
+
+// Empty entries, as a list split from "a,,b," holds, are left out on every
+// system.
+func TestNoProxyEmptyEntries(t *testing.T) {
+	reset, err := sysproxy.GetNoProxy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if len(reset) == 0 {
+			sysproxy.OffNoProxy()
+		} else {
+			sysproxy.OnNoProxy(reset)
+		}
+	})
+
+	err = sysproxy.OnNoProxy([]string{"a", "", "b", ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := sysproxy.GetNoProxy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a", "b"}; !reflect.DeepEqual(want, got) {
+		t.Fatalf("want %q, got %q", want, got)
+	}
+
+	err = sysproxy.OnNoProxy([]string{""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, err := sysproxy.GetNoProxy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(empty) != 0 {
+		t.Fatalf("want empty, got %q", empty)
+	}
+}
