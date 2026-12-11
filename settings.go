@@ -6,7 +6,7 @@ import (
 )
 
 // Settings holds every proxy setting of the system this package knows. An
-// empty field is a setting that is off.
+// empty field, or a false one, is a setting that is off.
 //
 // Get and Set read and write all of them at once, which makes it easy to put
 // the settings back as they were:
@@ -26,6 +26,8 @@ type Settings struct {
 	PAC string
 	// NoProxy lists the hosts that bypass the proxies.
 	NoProxy []string
+	// AutoDetect is whether the automatic detection of the proxy is on.
+	AutoDetect bool
 }
 
 // part is one setting of Settings and the functions of the system for it.
@@ -38,10 +40,17 @@ type part struct {
 }
 
 // parts are the settings in the order Set turns them on. On Linux the
-// desktop has either the proxies or a PAC in effect, not both; Get never
-// reports both there, and when s has both, Set leaves the proxies, which
-// come after, in effect.
+// desktop has one of the automatic detection, a PAC and the proxies in
+// effect; Get never reports two of them there, and when s has more than one,
+// Set leaves the one that comes last in effect.
 var parts = []part{
+	{
+		name:  "AutoDetect",
+		get:   func(s *Settings) (err error) { s.AutoDetect, err = GetAutoDetect(); return err },
+		isSet: func(s Settings) bool { return s.AutoDetect },
+		on:    func(s Settings) error { return OnAutoDetect() },
+		off:   OffAutoDetect,
+	},
 	{
 		name:  "PAC",
 		get:   func(s *Settings) (err error) { s.PAC, err = GetPAC(); return err },
@@ -94,7 +103,7 @@ var parts = []part{
 }
 
 // Get reads every proxy setting of the system. A setting the system does not
-// support, such as the FTP proxy on macOS, is left empty; when it supports
+// support, such as the FTP proxy on macOS, is left off; when it supports
 // none of them, Get returns ErrUnsupported.
 func Get() (Settings, error) {
 	var s Settings
@@ -116,8 +125,8 @@ func Get() (Settings, error) {
 }
 
 // Set makes the proxy settings of the system those of s: it turns off each
-// setting that is empty in s, then turns on the others. A setting the system
-// does not support is an error only when it is set in s. Set goes on past a
+// setting that is off in s, then turns on the others. A setting the system
+// does not support is an error only when it is on in s. Set goes on past a
 // setting that fails, so as to change as much as it can, and returns the
 // first error.
 func Set(s Settings) error {
