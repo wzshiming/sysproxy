@@ -197,6 +197,57 @@ func GetSOCKS() (string, error) {
 	return m["socks"], nil
 }
 
+func OnFTP(address string) error {
+	_, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	b, err := getProxy()
+	if err != nil {
+		return err
+	}
+	m := map[string]string{}
+	if b {
+		m, err = getAllProxy()
+		if err != nil {
+			return err
+		}
+	}
+	m["ftp"] = address
+	return setAllProxy(m)
+}
+
+func OffFTP() error {
+	b, err := getProxy()
+	if err != nil {
+		return err
+	}
+	m := map[string]string{}
+	if b {
+		m, err = getAllProxy()
+		if err != nil {
+			return err
+		}
+	}
+	delete(m, "ftp")
+	return setAllProxy(m)
+}
+
+func GetFTP() (string, error) {
+	b, err := getProxy()
+	if err != nil {
+		return "", err
+	}
+	if !b {
+		return "", nil
+	}
+	m, err := getAllProxy()
+	if err != nil {
+		return "", err
+	}
+	return m["ftp"], nil
+}
+
 func setAllProxy(m map[string]string) error {
 	list := make([]string, 0, len(m))
 	for key, item := range m {

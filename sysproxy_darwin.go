@@ -168,7 +168,7 @@ func OnSOCKS(address string) error {
 	if err != nil {
 		return err
 	}
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func OnSOCKS(address string) error {
 }
 
 func OffSOCKS() error {
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -213,6 +213,21 @@ func GetSOCKS() (string, error) {
 		return net.JoinHostPort(header.Get("Server"), header.Get("Port")), nil
 	}
 	return "", nil
+}
+
+// The networksetup of current macOS has no FTP proxy commands any more, so the
+// FTP proxy cannot be set or read.
+
+func OnFTP(address string) error {
+	return ErrUnsupported
+}
+
+func OffFTP() error {
+	return ErrUnsupported
+}
+
+func GetFTP() (string, error) {
+	return "", ErrUnsupported
 }
 
 func OnPAC(pac string) error {
