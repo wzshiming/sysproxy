@@ -2,6 +2,10 @@ package sysproxy
 
 import (
 	"errors"
+	"fmt"
+	"net"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -25,8 +29,45 @@ const (
 	protocolFTP   = "ftp"
 )
 
-// OnHTTP sets the HTTP proxy of the system to address, a host:port.
-func OnHTTP(address string) error { return onProxy(protocolHTTP, address) }
+// onAddress sets the proxy of a kind to address once the address is known to
+// be good, so that every system refuses the same addresses, and none of them
+// is left with a setting its tool took without putting a proxy in effect.
+func onAddress(protocol, address string) error {
+	address, err := normalizeAddress(address)
+	if err != nil {
+		return err
+	}
+	return onProxy(protocol, address)
+}
+
+// normalizeAddress checks that address is the host:port of a proxy, with a
+// host and a port that is a number up to 65535, and returns it with the port
+// as a plain number.
+func normalizeAddress(address string) (string, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return "", fmt.Errorf("sysproxy: invalid proxy address %q: %w", address, err)
+	}
+	if host == "" {
+		return "", fmt.Errorf("sysproxy: invalid proxy address %q: no host", address)
+	}
+	// What separates the proxies in the settings of a system cannot be
+	// part of a host.
+	if strings.ContainsAny(host, " \t\r\n;=,/") {
+		return "", fmt.Errorf("sysproxy: invalid proxy address %q: invalid host %q", address, host)
+	}
+	// Port 0 is let through: a desktop can hold it, and Set has to be able
+	// to put back what Get read.
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return "", fmt.Errorf("sysproxy: invalid proxy address %q: port %q is not a number up to 65535", address, port)
+	}
+	return net.JoinHostPort(host, strconv.FormatUint(n, 10)), nil
+}
+
+// OnHTTP sets the HTTP proxy of the system to address, a host:port. An address
+// without a host, or whose port is not a number up to 65535, is an error.
+func OnHTTP(address string) error { return onAddress(protocolHTTP, address) }
 
 // OffHTTP turns the HTTP proxy of the system off.
 func OffHTTP() error { return offProxy(protocolHTTP) }
@@ -35,8 +76,9 @@ func OffHTTP() error { return offProxy(protocolHTTP) }
 // is off.
 func GetHTTP() (string, error) { return getProxy(protocolHTTP) }
 
-// OnHTTPS sets the HTTPS proxy of the system to address, a host:port.
-func OnHTTPS(address string) error { return onProxy(protocolHTTPS, address) }
+// OnHTTPS sets the HTTPS proxy of the system to address, a host:port. An address
+// without a host, or whose port is not a number up to 65535, is an error.
+func OnHTTPS(address string) error { return onAddress(protocolHTTPS, address) }
 
 // OffHTTPS turns the HTTPS proxy of the system off.
 func OffHTTPS() error { return offProxy(protocolHTTPS) }
@@ -45,8 +87,9 @@ func OffHTTPS() error { return offProxy(protocolHTTPS) }
 // it is off.
 func GetHTTPS() (string, error) { return getProxy(protocolHTTPS) }
 
-// OnSOCKS sets the SOCKS proxy of the system to address, a host:port.
-func OnSOCKS(address string) error { return onProxy(protocolSOCKS, address) }
+// OnSOCKS sets the SOCKS proxy of the system to address, a host:port. An address
+// without a host, or whose port is not a number up to 65535, is an error.
+func OnSOCKS(address string) error { return onAddress(protocolSOCKS, address) }
 
 // OffSOCKS turns the SOCKS proxy of the system off.
 func OffSOCKS() error { return offProxy(protocolSOCKS) }
@@ -55,8 +98,9 @@ func OffSOCKS() error { return offProxy(protocolSOCKS) }
 // it is off.
 func GetSOCKS() (string, error) { return getProxy(protocolSOCKS) }
 
-// OnFTP sets the FTP proxy of the system to address, a host:port.
-func OnFTP(address string) error { return onProxy(protocolFTP, address) }
+// OnFTP sets the FTP proxy of the system to address, a host:port. An address
+// without a host, or whose port is not a number up to 65535, is an error.
+func OnFTP(address string) error { return onAddress(protocolFTP, address) }
 
 // OffFTP turns the FTP proxy of the system off.
 func OffFTP() error { return offProxy(protocolFTP) }
