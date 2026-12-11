@@ -68,7 +68,7 @@ func OnHTTPS(address string) error {
 	if err != nil {
 		return err
 	}
-	err = set("", "mode", "manual")
+	err = setManualMode("http")
 	if err != nil {
 		return err
 	}
@@ -124,11 +124,34 @@ func OnHTTP(address string) error {
 	if err != nil {
 		return err
 	}
-	err = set("", "mode", "manual")
+	err = setManualMode("https")
 	if err != nil {
 		return err
 	}
 	return nil
+}
+
+// setManualMode turns manual mode on. The desktop keeps the hosts of a
+// configuration that was switched off, and manual mode brings every stored
+// host into effect, so coming from another mode it first forgets the host of
+// the other kind of proxy.
+func setManualMode(other string) error {
+	mode, err := get("", "mode")
+	if err != nil {
+		return err
+	}
+	if mode == "manual" {
+		return nil
+	}
+	err = reset(other, "host")
+	if err != nil {
+		return err
+	}
+	err = reset(other, "port")
+	if err != nil {
+		return err
+	}
+	return set("", "mode", "manual")
 }
 
 func OffHTTP() error {
