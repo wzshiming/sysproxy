@@ -17,19 +17,11 @@ const (
 )
 
 func OnNoProxy(list []string) error {
-	err := set("ProxyOverride", "REG_SZ", strings.Join(list, ";"))
-	if err != nil {
-		return err
-	}
-	return reloadWinProxy()
+	return setAndReload("ProxyOverride", strings.Join(list, ";"))
 }
 
 func OffNoProxy() error {
-	err := set("ProxyOverride", "REG_SZ", "")
-	if err != nil {
-		return err
-	}
-	return reloadWinProxy()
+	return OnNoProxy(nil)
 }
 
 func GetNoProxy() ([]string, error) {
@@ -44,208 +36,47 @@ func GetNoProxy() ([]string, error) {
 	return strings.Split(proxyOverride, ";"), nil
 }
 
-func OnHTTPS(address string) error {
+func onProxy(protocol, address string) error {
 	_, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
 	}
-	b, err := getProxy()
+	m, err := getEnabledProxy()
 	if err != nil {
 		return err
 	}
-	m := map[string]string{}
-	if b {
-		m, err = getAllProxy()
-		if err != nil {
-			return err
-		}
-	}
-	m["https"] = address
+	m[protocol] = address
 	return setAllProxy(m)
 }
 
-func OffHTTPS() error {
-	b, err := getProxy()
+func offProxy(protocol string) error {
+	m, err := getEnabledProxy()
 	if err != nil {
 		return err
 	}
-	m := map[string]string{}
-	if b {
-		m, err = getAllProxy()
-		if err != nil {
-			return err
-		}
-	}
-	delete(m, "https")
+	delete(m, protocol)
 	return setAllProxy(m)
 }
 
-func GetHTTPS() (string, error) {
-	b, err := getProxy()
+func getProxy(protocol string) (string, error) {
+	m, err := getEnabledProxy()
 	if err != nil {
 		return "", err
+	}
+	return m[protocol], nil
+}
+
+// getEnabledProxy returns the proxy of each protocol that is in effect:
+// those of ProxyServer, or none while ProxyEnable is off.
+func getEnabledProxy() (map[string]string, error) {
+	b, err := proxyEnabled()
+	if err != nil {
+		return nil, err
 	}
 	if !b {
-		return "", nil
+		return map[string]string{}, nil
 	}
-	m, err := getAllProxy()
-	if err != nil {
-		return "", err
-	}
-	return m["https"], nil
-}
-
-func OnHTTP(address string) error {
-	_, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	b, err := getProxy()
-	if err != nil {
-		return err
-	}
-	m := map[string]string{}
-	if b {
-		m, err = getAllProxy()
-		if err != nil {
-			return err
-		}
-	}
-	m["http"] = address
-	return setAllProxy(m)
-}
-
-func OffHTTP() error {
-	b, err := getProxy()
-	if err != nil {
-		return err
-	}
-	m := map[string]string{}
-	if b {
-		m, err = getAllProxy()
-		if err != nil {
-			return err
-		}
-	}
-	delete(m, "http")
-	return setAllProxy(m)
-}
-
-func GetHTTP() (string, error) {
-	b, err := getProxy()
-	if err != nil {
-		return "", err
-	}
-	if !b {
-		return "", nil
-	}
-	m, err := getAllProxy()
-	if err != nil {
-		return "", err
-	}
-	return m["http"], nil
-}
-
-func OnSOCKS(address string) error {
-	_, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	b, err := getProxy()
-	if err != nil {
-		return err
-	}
-	m := map[string]string{}
-	if b {
-		m, err = getAllProxy()
-		if err != nil {
-			return err
-		}
-	}
-	m["socks"] = address
-	return setAllProxy(m)
-}
-
-func OffSOCKS() error {
-	b, err := getProxy()
-	if err != nil {
-		return err
-	}
-	m := map[string]string{}
-	if b {
-		m, err = getAllProxy()
-		if err != nil {
-			return err
-		}
-	}
-	delete(m, "socks")
-	return setAllProxy(m)
-}
-
-func GetSOCKS() (string, error) {
-	b, err := getProxy()
-	if err != nil {
-		return "", err
-	}
-	if !b {
-		return "", nil
-	}
-	m, err := getAllProxy()
-	if err != nil {
-		return "", err
-	}
-	return m["socks"], nil
-}
-
-func OnFTP(address string) error {
-	_, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	b, err := getProxy()
-	if err != nil {
-		return err
-	}
-	m := map[string]string{}
-	if b {
-		m, err = getAllProxy()
-		if err != nil {
-			return err
-		}
-	}
-	m["ftp"] = address
-	return setAllProxy(m)
-}
-
-func OffFTP() error {
-	b, err := getProxy()
-	if err != nil {
-		return err
-	}
-	m := map[string]string{}
-	if b {
-		m, err = getAllProxy()
-		if err != nil {
-			return err
-		}
-	}
-	delete(m, "ftp")
-	return setAllProxy(m)
-}
-
-func GetFTP() (string, error) {
-	b, err := getProxy()
-	if err != nil {
-		return "", err
-	}
-	if !b {
-		return "", nil
-	}
-	m, err := getAllProxy()
-	if err != nil {
-		return "", err
-	}
-	return m["ftp"], nil
+	return getAllProxy()
 }
 
 func setAllProxy(m map[string]string) error {
@@ -280,9 +111,9 @@ func getAllProxy() (map[string]string, error) {
 		if len(n) == 1 {
 			// A proxy without a protocol is the proxy of every protocol
 			// but SOCKS.
-			proxy["http"] = item
-			proxy["https"] = item
-			proxy["ftp"] = item
+			proxy[protocolHTTP] = item
+			proxy[protocolHTTPS] = item
+			proxy[protocolFTP] = item
 			break
 		}
 		proxy[n[0]] = n[1]
@@ -291,11 +122,7 @@ func getAllProxy() (map[string]string, error) {
 }
 
 func OnPAC(pac string) error {
-	err := set("AutoConfigURL", "REG_SZ", pac)
-	if err != nil {
-		return err
-	}
-	return reloadWinProxy()
+	return setAndReload("AutoConfigURL", pac)
 }
 
 func OffPAC() error {
@@ -329,6 +156,15 @@ func set(key string, typ string, value string) error {
 	return err
 }
 
+// setAndReload writes a string value and has WinINet read the settings again.
+func setAndReload(key string, value string) error {
+	err := set(key, "REG_SZ", value)
+	if err != nil {
+		return err
+	}
+	return reloadWinProxy()
+}
+
 func get(keys ...string) (map[string]string, error) {
 	buf, err := command(`reg`, `query`, settingPath)
 	if err != nil {
@@ -353,7 +189,7 @@ func useProxy(b bool) error {
 	return set("ProxyEnable", "REG_DWORD", strBool(b))
 }
 
-func getProxy() (bool, error) {
+func proxyEnabled() (bool, error) {
 	m, err := get("ProxyEnable")
 	if err != nil {
 		return false, err

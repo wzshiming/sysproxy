@@ -1,6 +1,3 @@
-//go:build !windows
-// +build !windows
-
 package sysproxy
 
 import (
@@ -19,6 +16,7 @@ func command(name string, arg ...string) (string, error) {
 		defer cancel()
 	}
 	c := exec.CommandContext(ctx, name, arg...)
+	c.SysProcAttr = sysProcAttr()
 	// Standard error is kept apart, so that a warning of the tool never ends
 	// up in a value that is parsed.
 	var stdout, stderr bytes.Buffer
@@ -26,8 +24,9 @@ func command(name string, arg ...string) (string, error) {
 	c.Stderr = &stderr
 	err := c.Run()
 	if err != nil {
+		line := strings.Join(append([]string{name}, arg...), " ")
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("%q: timed out after %s", strings.Join(append([]string{name}, arg...), " "), CommandTimeout)
+			return "", fmt.Errorf("%q: timed out after %s", line, CommandTimeout)
 		}
 		// Most tools explain a failure on standard error, networksetup on
 		// standard output.
@@ -35,7 +34,7 @@ func command(name string, arg ...string) (string, error) {
 		if len(bytes.TrimSpace(out)) == 0 {
 			out = stdout.Bytes()
 		}
-		return "", fmt.Errorf("%q: %w: %q", strings.Join(append([]string{name}, arg...), " "), err, out)
+		return "", fmt.Errorf("%q: %w: %q", line, err, out)
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }

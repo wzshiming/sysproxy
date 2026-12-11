@@ -15,51 +15,15 @@ func GetNoProxy() ([]string, error) {
 	return nil, ErrUnsupported
 }
 
-func OnHTTPS(address string) error {
+func onProxy(protocol, address string) error {
 	return ErrUnsupported
 }
 
-func OffHTTPS() error {
+func offProxy(protocol string) error {
 	return ErrUnsupported
 }
 
-func GetHTTPS() (string, error) {
-	return "", ErrUnsupported
-}
-
-func OnHTTP(address string) error {
-	return ErrUnsupported
-}
-
-func OffHTTP() error {
-	return ErrUnsupported
-}
-
-func GetHTTP() (string, error) {
-	return "", ErrUnsupported
-}
-
-func OnSOCKS(address string) error {
-	return ErrUnsupported
-}
-
-func OffSOCKS() error {
-	return ErrUnsupported
-}
-
-func GetSOCKS() (string, error) {
-	return "", ErrUnsupported
-}
-
-func OnFTP(address string) error {
-	return ErrUnsupported
-}
-
-func OffFTP() error {
-	return ErrUnsupported
-}
-
-func GetFTP() (string, error) {
+func getProxy(protocol string) (string, error) {
 	return "", ErrUnsupported
 }
 
