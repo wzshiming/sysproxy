@@ -3,15 +3,11 @@
 
 package sysproxy
 
-func OnNoProxy(list []string) error {
+func onNoProxy(list []string) error {
 	return ErrUnsupported
 }
 
-func OffNoProxy() error {
-	return ErrUnsupported
-}
-
-func GetNoProxy() ([]string, error) {
+func getNoProxy() ([]string, error) {
 	return nil, ErrUnsupported
 }
 
@@ -27,15 +23,15 @@ func getProxy(protocol string) (string, error) {
 	return "", ErrUnsupported
 }
 
-func OnPAC(pac string) error {
+func onPAC(pac string) error {
 	return ErrUnsupported
 }
 
-func OffPAC() error {
+func offPAC() error {
 	return ErrUnsupported
 }
 
-func GetPAC() (string, error) {
+func getPAC() (string, error) {
 	return "", ErrUnsupported
 }
 

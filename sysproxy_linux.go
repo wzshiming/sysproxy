@@ -30,11 +30,9 @@ func currentDesktop() desktop {
 // protocols are the kinds of proxy of manual mode.
 var protocols = []string{protocolHTTP, protocolHTTPS, protocolSOCKS, protocolFTP}
 
-func OnNoProxy(list []string) error { return currentDesktop().onNoProxy(list) }
+func onNoProxy(list []string) error { return currentDesktop().onNoProxy(list) }
 
-func OffNoProxy() error { return OnNoProxy(nil) }
-
-func GetNoProxy() ([]string, error) { return currentDesktop().getNoProxy() }
+func getNoProxy() ([]string, error) { return currentDesktop().getNoProxy() }
 
 func onProxy(protocol, address string) error {
 	return currentDesktop().onProxy(protocol, address)
@@ -44,11 +42,11 @@ func offProxy(protocol string) error { return currentDesktop().offProxy(protocol
 
 func getProxy(protocol string) (string, error) { return currentDesktop().getProxy(protocol) }
 
-func OnPAC(pac string) error { return currentDesktop().onPAC(pac) }
+func onPAC(pac string) error { return currentDesktop().onPAC(pac) }
 
-func OffPAC() error { return currentDesktop().offPAC() }
+func offPAC() error { return currentDesktop().offPAC() }
 
-func GetPAC() (string, error) { return currentDesktop().getPAC() }
+func getPAC() (string, error) { return currentDesktop().getPAC() }
 
 func onAutoDetect() error { return currentDesktop().onAutoDetect() }
 

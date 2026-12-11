@@ -96,3 +96,78 @@ func TestOnInvalidAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckPAC(t *testing.T) {
+	for _, pac := range []string{
+		"http://127.0.0.1:8080/proxy.pac",
+		"https://example.com/proxy.pac?user=a&x=1",
+		"http://a/it's.pac",
+		"file:///etc/proxy.pac",
+	} {
+		if err := checkPAC(pac); err != nil {
+			t.Errorf("checkPAC(%q): %v", pac, err)
+		}
+	}
+}
+
+var invalidPACs = []string{
+	// GNOME and KDE took a PAC without a URL for the automatic detection.
+	"",
+	"proxy.pac",
+	"/etc/proxy.pac",
+	"127.0.0.1:8080/proxy.pac",
+	"http:///proxy.pac",
+	"https:proxy.pac",
+	"http://a/b\nc",
+	"http://[::1/proxy.pac",
+}
+
+// A bad URL is refused before the system is asked for anything, so this
+// changes no setting of the machine.
+func TestOnInvalidPAC(t *testing.T) {
+	for _, pac := range invalidPACs {
+		err := OnPAC(pac)
+		if err == nil || !strings.Contains(err.Error(), "invalid PAC URL") {
+			t.Errorf("OnPAC(%q): %v, want an invalid URL", pac, err)
+		}
+	}
+}
+
+func TestNormalizeNoProxy(t *testing.T) {
+	tests := []struct {
+		list, want []string
+	}{
+		{nil, []string{}},
+		{[]string{"", " "}, []string{}},
+		{[]string{"localhost", "", "127.0.0.1"}, []string{"localhost", "127.0.0.1"}},
+		{[]string{" localhost ", "\t::1"}, []string{"localhost", "::1"}},
+		{[]string{"<local>", "*.example.com", "10.0.0.0/8", "[::1]:8080"}, []string{"<local>", "*.example.com", "10.0.0.0/8", "[::1]:8080"}},
+	}
+	for _, test := range tests {
+		got, err := normalizeNoProxy(test.list)
+		if err != nil || !reflect.DeepEqual(got, test.want) {
+			t.Errorf("normalizeNoProxy(%q) = %q, %v, want %q", test.list, got, err, test.want)
+		}
+	}
+}
+
+var invalidNoProxies = [][]string{
+	// What separates the entries in the settings of KDE and of Windows.
+	{"a,b"},
+	{"localhost", "a;b"},
+	{"a b"},
+	{"a\tb"},
+	{"a\nb"},
+	{"a\x00b"},
+}
+
+// A bad entry is refused before the system is asked for anything, so this
+// changes no setting of the machine.
+func TestOnInvalidNoProxy(t *testing.T) {
+	for _, list := range invalidNoProxies {
+		err := OnNoProxy(list)
+		if err == nil || !strings.Contains(err.Error(), "invalid no-proxy entry") {
+			t.Errorf("OnNoProxy(%q): %v, want an invalid entry", list, err)
+		}
+	}
+}
