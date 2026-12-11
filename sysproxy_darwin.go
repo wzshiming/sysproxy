@@ -12,7 +12,7 @@ import (
 )
 
 func OnNoProxy(list []string) error {
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -30,7 +30,7 @@ func OnNoProxy(list []string) error {
 }
 
 func OffNoProxy() error {
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func OnHTTPS(address string) error {
 	if err != nil {
 		return err
 	}
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func OnHTTPS(address string) error {
 }
 
 func OffHTTPS() error {
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func OnHTTP(address string) error {
 	if err != nil {
 		return err
 	}
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func OnHTTP(address string) error {
 }
 
 func OffHTTP() error {
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,7 @@ func GetHTTP() (string, error) {
 }
 
 func OnPAC(pac string) error {
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -180,7 +180,7 @@ func OnPAC(pac string) error {
 }
 
 func OffPAC() error {
-	s, err := getNetworkInterface()
+	s, err := getNetworkServices()
 	if err != nil {
 		return err
 	}
@@ -211,13 +211,52 @@ func GetPAC() (string, error) {
 	return "", nil
 }
 
-func set(key string, inter string, value ...string) error {
-	_, err := command("networksetup", append([]string{"-set" + key, inter}, value...)...)
-	return err
+// set changes a setting of each of the network services, so that the
+// setting holds whichever network the machine is on. It goes on past a
+// service that fails, and returns the first error.
+func set(key string, services []string, value ...string) error {
+	var first error
+	for _, inter := range services {
+		_, err := command("networksetup", append([]string{"-set" + key, inter}, value...)...)
+		if err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 func get(key string, inter string) (string, error) {
 	return command("networksetup", "-get"+key, inter)
+}
+
+// getNetworkServices returns the names of the enabled network services.
+func getNetworkServices() ([]string, error) {
+	order, err := command("networksetup", "-listnetworkserviceorder")
+	if err != nil {
+		return nil, err
+	}
+	services := enabledServices(order)
+	if len(services) == 0 {
+		return nil, fmt.Errorf("unable to get network interface: no enabled network service")
+	}
+	return services, nil
+}
+
+// enabledServices returns the names of the enabled services in the output of
+// networksetup -listnetworkserviceorder, which numbers each enabled service
+// and gives a disabled one (*) instead.
+func enabledServices(order string) []string {
+	var names []string
+	for _, line := range strings.Split(order, "\n") {
+		line = strings.TrimSpace(line)
+		if serviceDeviceLine.MatchString(line) {
+			continue
+		}
+		if m := serviceNameLine.FindStringSubmatch(line); m != nil && m[1] != "*" {
+			names = append(names, m[2])
+		}
+	}
+	return names
 }
 
 // getNetworkInterface returns the name of the network service in use.
