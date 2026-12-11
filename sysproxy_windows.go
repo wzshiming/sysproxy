@@ -230,9 +230,13 @@ func useProxy(b bool) error {
 }
 
 func getProxy() (bool, error) {
-	m, err := get("ProxyEnable", "REG_DWORD")
+	m, err := get("ProxyEnable")
 	if err != nil {
 		return false, err
+	}
+	// A new account may not have the value yet.
+	if m["ProxyEnable"] == "" {
+		return false, nil
 	}
 	i, err := strconv.ParseInt(m["ProxyEnable"], 0, 0)
 	if err != nil {
