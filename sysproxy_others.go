@@ -4,49 +4,49 @@
 package sysproxy
 
 func OnNoProxy(list []string) error {
-	return nil
+	return ErrUnsupported
 }
 
 func OffNoProxy() error {
-	return nil
+	return ErrUnsupported
 }
 
 func GetNoProxy() ([]string, error) {
-	return nil, nil
+	return nil, ErrUnsupported
 }
 
 func OnHTTPS(address string) error {
-	return nil
+	return ErrUnsupported
 }
 
 func OffHTTPS() error {
-	return nil
+	return ErrUnsupported
 }
 
 func GetHTTPS() (string, error) {
-	return "", nil
+	return "", ErrUnsupported
 }
 
 func OnHTTP(address string) error {
-	return nil
+	return ErrUnsupported
 }
 
 func OffHTTP() error {
-	return nil
+	return ErrUnsupported
 }
 
 func GetHTTP() (string, error) {
-	return "", nil
+	return "", ErrUnsupported
 }
 
 func OnPAC(pac string) error {
-	return nil
+	return ErrUnsupported
 }
 
 func OffPAC() error {
-	return nil
+	return ErrUnsupported
 }
 
 func GetPAC() (string, error) {
-	return "", nil
+	return "", ErrUnsupported
 }
