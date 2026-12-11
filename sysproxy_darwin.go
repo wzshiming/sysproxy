@@ -16,7 +16,17 @@ func OnNoProxy(list []string) error {
 	if err != nil {
 		return err
 	}
-	return set("proxybypassdomains", s, list...)
+	domains := make([]string, 0, len(list))
+	for _, item := range list {
+		if item != "" {
+			domains = append(domains, item)
+		}
+	}
+	if len(domains) == 0 {
+		// The word networksetup takes for an empty list.
+		domains = []string{"Empty"}
+	}
+	return set("proxybypassdomains", s, domains...)
 }
 
 func OffNoProxy() error {
@@ -24,7 +34,7 @@ func OffNoProxy() error {
 	if err != nil {
 		return err
 	}
-	return set("proxybypassdomains", s, "")
+	return set("proxybypassdomains", s, "Empty")
 }
 
 func GetNoProxy() ([]string, error) {
