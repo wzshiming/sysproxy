@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -386,13 +387,35 @@ func (g gnome) setString(sub, key string, val string) error {
 // gsettings runs gsettings. When it fails because gsettings is not
 // installed, or because the system has no proxy settings of GNOME, as
 // desktops other than GNOME may not, the error is an ErrUnsupported.
+//
+// gsettings also succeeds without keeping what it was told: with the memory
+// backend, which forgets the settings when gsettings exits, and with dconf
+// when it cannot reach the session bus. Those are failures too, the first an
+// ErrUnsupported.
 func gsettings(arg ...string) (string, error) {
-	out, err := command("gsettings", arg...)
-	if err != nil && !hasSchema(err) {
-		return "", &unsupportedError{err}
+	if os.Getenv("GSETTINGS_BACKEND") == "memory" {
+		return "", &unsupportedError{errMemoryBackend}
 	}
-	return out, err
+	out, stderr, err := commandStderr("gsettings", arg...)
+	if err != nil {
+		if !hasSchema(err) {
+			return "", &unsupportedError{err}
+		}
+		return "", err
+	}
+	// GLib and dconf write these messages in English whatever the language.
+	if strings.Contains(stderr, "'memory' GSettings backend") {
+		return "", &unsupportedError{errMemoryBackend}
+	}
+	if strings.Contains(stderr, "failed to commit changes to dconf") {
+		return "", fmt.Errorf("%q: the change was not saved, as dconf needs the session bus of the user, in DBUS_SESSION_BUS_ADDRESS: %s",
+			strings.Join(append([]string{"gsettings"}, arg...), " "), strings.TrimSpace(stderr))
+	}
+	return out, nil
 }
+
+// errMemoryBackend is the failure of gsettings with the memory backend.
+var errMemoryBackend = errors.New("gsettings uses the memory backend, which does not keep the settings; install dconf")
 
 // hasSchema reports whether gsettings is installed and knows the schema of
 // the proxy settings, after gsettings failed with err. The list of the
